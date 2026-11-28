@@ -111,6 +111,8 @@ export class OctopusMeterAccessory {
       this.accessory.context.totalKWh = reading.totalKWh;
       this.accessory.context.readingSource = reading.source;
       this.accessory.context.lastReadAt = reading.readAt?.toISOString();
+      this.platform.reportReading?.(this.meter.side, true, this.pollSeconds,
+        reading.source === 'live' ? 'home-mini' : 'rest', reading.readAt);
       this.updateCachedCharacteristics();
       try {
         await this.updateMatter(reading);
@@ -133,6 +135,7 @@ export class OctopusMeterAccessory {
       );
     } catch (error) {
       if (this.platform.api.matter && this.matterUuid) {
+        // Keep data acquisition status separate from Matter publication status.
         try {
           await this.platform.api.matter.updateAccessoryState(
             this.matterUuid,
@@ -143,6 +146,7 @@ export class OctopusMeterAccessory {
           this.platform.log.debug('Could not mark unavailable Matter power.');
         }
       }
+      this.platform.reportReading?.(this.meter.side, false, this.pollSeconds);
       this.platform.log.warn(`Refresh failed for ${this.meter.name}: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       this.refreshInProgress = false;

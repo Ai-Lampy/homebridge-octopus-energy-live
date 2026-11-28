@@ -154,6 +154,8 @@ export class OctopusGasMeterAccessory {
       this.accessory.context.lastGasValuesAreKWh = this.lastValuesAreKWh;
       this.accessory.context.lastGasCumulativeKWh = reading.cumulativeKWh;
       this.accessory.context.lastGasReadAt = reading.periodEnd.toISOString();
+      this.platform.reportReading?.('gas', true, gasPollIntervalMs(this.meter.pollMinutes, this.meter.useLiveTelemetry) / 1000,
+        reading.valuesAreKWh ? 'home-mini' : 'rest', reading.periodEnd);
       this.accessory.context.matterGasCumulativeKWh = this.matterCumulativeKWh;
       this.accessory.context.lastMatterGasIntervalEnd = this.lastMatterIntervalEnd;
       this.updateCachedCharacteristics();
@@ -188,6 +190,7 @@ export class OctopusGasMeterAccessory {
         this.platform.log.info(`Gas Used Today published to Matter: ${todayKWh.toFixed(3)} kWh.`);
       }
     } catch (error) {
+      this.platform.reportReading?.('gas', false, gasPollIntervalMs(this.meter.pollMinutes, this.meter.useLiveTelemetry) / 1000);
       this.platform.log.warn(
         `Refresh failed for ${this.meter.name}: ${error instanceof Error ? error.message : String(error)}`,
       );

@@ -6,6 +6,21 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2-beta.2] - 2026-11-28
+
+### Added
+
+- Configuration-page REST connection tests with masked meter identifiers and sanitised diagnostics. Live telemetry and Apple Home delivery are not inferred from REST success.
+- Per-meter runtime status: last successful fetch, source reading timestamp, last attempt, and Home Mini or REST source. Old polling status is identified separately from delayed source readings.
+- Opt-in, on-demand current tariff prices from active Octopus account agreements, including import/export electricity and gas, VAT-inclusive standing charges, and separate Economy 7 rates. Prices remain informational and do not alter accessory data.
+- Custom UI preserving the existing tabbed schema, multiple configurations, hidden settings and bridge identity.
+
+### Notes
+
+- Beta only. Existing meter IDs, polling cadence and gas calculations are unchanged. No cache clearing or re-pairing is required.
+- Connection and tariff checks have a 60-second per-action cooldown within the settings session. They do not request Home Mini telemetry.
+- Requires on-device testing after deployment. This release does not promise Apple Home delivery from successful API diagnostics.
+
 ## [0.6.2-beta.1] - 2026-11-28
 
 ### Changed

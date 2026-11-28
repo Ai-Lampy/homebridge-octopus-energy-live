@@ -3,11 +3,25 @@
   "pluginAlias": "OctopusEnergyLive",
   "pluginType": "platform",
   "singular": false,
+  "customUi": true,
   "strictValidation": false,
   "headerDisplay": "![Octopus Energy Live](https://raw.githubusercontent.com/Ai-Lampy/homebridge-octopus-energy-live/main/assets/config-header.svg)",
   "schema": {
     "type": "object",
     "properties": {
+      "tariffPaymentMethod": {
+        "type": "string",
+        "title": "Tariff payment method",
+        "enum": ["DIRECT_DEBIT", "NON_DIRECT_DEBIT"],
+        "default": "DIRECT_DEBIT",
+        "description": "Used only for optional price lookups where Octopus publishes different rates by payment method. Choose the method used on your account."
+      },
+      "showTariffInformation": {
+        "type": "boolean",
+        "title": "Enable optional tariff information",
+        "default": false,
+        "description": "Allows Show current tariffs to fetch published prices for active meter agreements. Requires an account number. Prices are informational, include VAT, and do not change HomeKit or Matter readings."
+      },
       "name": {
         "type": "string",
         "title": "Platform Name",
@@ -160,7 +174,9 @@
           "items": [
             { "key": "name", "type": "text" },
             { "key": "apiKey", "type": "password" },
-            { "key": "accountNumber", "type": "text" }
+            { "key": "accountNumber", "type": "text" },
+            "showTariffInformation",
+            "tariffPaymentMethod"
           ]
         },
         {

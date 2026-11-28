@@ -1,6 +1,16 @@
 # Octopus Energy Live for Homebridge
 
-## 0.6.2-beta.1 testing
+## 0.6.2-beta.2 testing
+
+The configuration page now provides:
+
+- **Test connection:** tests REST account/meter access with masked identifiers and safe error messages. It does not test Home Mini live telemetry or Apple Home delivery.
+- **Refresh reading status:** shows the running plugin's last successful fetch, source timestamp, and Home Mini/REST source for each meter. Save and restart after installing; status appears after polling. A successful fetch can contain delayed readings. Status files contain no credentials or meter identifiers.
+- **Show current tariffs:** opt in under Account Info, supply your account number, then click to fetch current published unit rates and standing charges including VAT. Import, export and gas agreements are supported. Economy 7 shows both day/night rates, not a claim about which register is active. Prices are a snapshot, not billing estimates or Intelligent charging discounts. No background tariff polling occurs.
+
+Your existing Account Info, Electricity and Gas tabs remain available, including multiple configurations and child-bridge settings. Diagnostics use the currently edited configuration; runtime status reflects saved settings. No accessory identities, gas calculations or energy-display units change in this beta.
+
+For tariff prices, select your account's payment method (Direct Debit by default). These features use the [Homebridge custom UI API](https://github.com/homebridge/plugin-ui-utils) and [Octopus account and price endpoints](https://developer.oegb-kraken.energy/guides/rest/api-endpoints/).
 
 This maintenance beta uses the documented Kraken API host. Existing settings and accessory identities are retained. Install the `beta` npm tag, not `latest`.
 

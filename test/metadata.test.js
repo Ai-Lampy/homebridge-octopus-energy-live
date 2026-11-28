@@ -41,7 +41,7 @@ test('declares Homebridge only as a development dependency', () => {
 });
 
 test('keeps stable release and lockfile metadata aligned', () => {
-  assert.equal(packageJson.version, '0.6.2-beta.1');
+  assert.equal(packageJson.version, '0.6.2-beta.2');
   assert.equal(packageLock.version, packageJson.version);
   assert.equal(packageLock.packages[''].version, packageJson.version);
   assert.equal(packageLock.packages[''].devDependencies.homebridge, packageJson.devDependencies.homebridge);
@@ -130,7 +130,7 @@ test('organises settings into account, electricity, and gas tabs without changin
     return [item.key, ...collectLayoutKeys(item.items ?? [])].filter(Boolean);
   });
   const keysByTab = Object.fromEntries(tabs.map((tab) => [tab.title, collectLayoutKeys(tab.items)]));
-  assert.deepEqual(keysByTab['Account Info'], ['name', 'apiKey', 'accountNumber']);
+  assert.deepEqual(keysByTab['Account Info'], ['name', 'apiKey', 'accountNumber', 'showTariffInformation', 'tariffPaymentMethod']);
   assert.deepEqual(keysByTab.Electricity, [
     'import.name',
     'import.mpan',
@@ -199,6 +199,14 @@ test('binds the tabbed UI to existing configuration paths without migration', ()
   const layoutKeys = tabs.flatMap((tab) => collectLayoutKeys(tab.items));
 
   for (const key of layoutKeys) {
+    if (key === 'showTariffInformation') {
+      assert.equal(schema.schema.properties.showTariffInformation.default, false);
+      continue;
+    }
+    if (key === 'tariffPaymentMethod') {
+      assert.equal(schema.schema.properties.tariffPaymentMethod.default, 'DIRECT_DEBIT');
+      continue;
+    }
     assert.notEqual(readPath(existingConfig, key), undefined, `${key} is not bound to existing config`);
   }
   assert.equal(readPath(existingConfig, 'import.mpan'), '1234567890123');

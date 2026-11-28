@@ -1,0 +1,26 @@
+<style>
+  .octopus-header { background:#180b37; color:#f050f8; border-radius:12px; padding:18px; display:flex; align-items:center; gap:16px; margin-bottom:16px; }
+  .octopus-header img { width:64px; height:64px; }
+  .octopus-header h2 { margin:0; font-size:1.4rem; }
+  .octopus-tools { border:1px solid #8886; border-radius:10px; padding:16px; margin-bottom:16px; }
+  .octopus-actions { display:flex; flex-wrap:wrap; gap:8px; margin:12px 0; }
+  #results { white-space:pre-wrap; overflow-wrap:anywhere; font:inherit; }
+</style>
+<div class="octopus-header"><img src="logo.png" alt=""><h2>Octopus Energy Live</h2></div>
+<div class="octopus-tools">
+  <label for="instance">Configuration</label>
+  <select id="instance" class="form-control"></select>
+  <div class="octopus-actions">
+    <button id="add" type="button" class="btn btn-outline-secondary">Add configuration</button>
+    <button id="remove" type="button" class="btn btn-outline-danger">Remove selected</button>
+  </div>
+  <p>Keep your Account Info, Electricity and Gas settings below. Save and restart Homebridge to apply changes.</p>
+  <div class="octopus-actions">
+    <button id="connection" type="button" class="btn btn-primary">Test connection</button>
+    <button id="status" type="button" class="btn btn-outline-primary">Refresh reading status</button>
+    <button id="tariffs" type="button" class="btn btn-outline-primary">Show current tariffs</button>
+  </div>
+  <small>Tests use the selected settings, including unsaved edits. Reading status comes from the running plugin. Tariffs require opt-in and an account number.</small>
+  <div id="results" role="status" aria-live="polite"></div>
+</div>
+<script src="ui.js"></script>

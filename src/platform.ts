@@ -21,6 +21,7 @@ import {
 } from './energy';
 import { GasMeterConfig, OctopusGasMeterAccessory } from './gasAccessory';
 import { GasConsumptionUnit, gasConsumptionToKWh } from './gas';
+import { MeterRole, ReadingSource, ReadingStatusStore } from './status';
 
 interface MeterEntry {
   name?: string;
@@ -70,6 +71,12 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
   private readonly client: OctopusApiClient;
   private homeMiniDeviceId?: string;
   private pollingStartTimer?: NodeJS.Timeout;
+  private readingStatus?: ReadingStatusStore;
+
+  public reportReading(role: MeterRole, ok: boolean, pollSeconds: number, source?: ReadingSource, time?: Date): void {
+    this.readingStatus ??= new ReadingStatusStore(this.api.user.storagePath(), this.config);
+    this.readingStatus.report(role, ok, pollSeconds, source, time);
+  }
 
   constructor(
     public readonly log: Logger,

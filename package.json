@@ -1,7 +1,7 @@
 {
   "name": "homebridge-octopus-energy-live",
   "displayName": "Octopus Energy Live",
-  "version": "0.6.2-beta.2",
+  "version": "0.6.2",
   "description": "Display Octopus Energy electricity and gas smart meter data through Homebridge",
   "author": {
     "name": "lxmitch",
@@ -83,7 +83,7 @@
     "@typescript-eslint/parser": "^8.70.0",
     "eslint": "^10.10.0",
     "globals": "^17.12.0",
-    "homebridge": "^2.4.0",
+    "homebridge": "^2.5.1",
     "rimraf": "^6.1.3",
     "typescript": "^5.4.5"
   }

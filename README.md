@@ -1,6 +1,6 @@
 # Octopus Energy Live for Homebridge
 
-## 0.6.2-beta.2 testing
+## 0.6.2 stable
 
 The configuration page now provides:
 
@@ -8,15 +8,17 @@ The configuration page now provides:
 - **Refresh reading status:** shows the running plugin's last successful fetch, source timestamp, and Home Mini/REST source for each meter. Save and restart after installing; status appears after polling. A successful fetch can contain delayed readings. Status files contain no credentials or meter identifiers.
 - **Show current tariffs:** opt in under Account Info, supply your account number, then click to fetch current published unit rates and standing charges including VAT. Import, export and gas agreements are supported. Economy 7 shows both day/night rates, not a claim about which register is active. Prices are a snapshot, not billing estimates or Intelligent charging discounts. No background tariff polling occurs.
 
-Your existing Account Info, Electricity and Gas tabs remain available, including multiple configurations and child-bridge settings. Diagnostics use the currently edited configuration; runtime status reflects saved settings. No accessory identities, gas calculations or energy-display units change in this beta.
+Your existing Account Info, Electricity and Gas tabs remain available, including multiple configurations and child-bridge settings. Diagnostics use the currently edited configuration; runtime status reflects saved settings. Accessory identities, gas calculations and energy-display units are unchanged.
 
 For tariff prices, select your account's payment method (Direct Debit by default). These features use the [Homebridge custom UI API](https://github.com/homebridge/plugin-ui-utils) and [Octopus account and price endpoints](https://developer.oegb-kraken.energy/guides/rest/api-endpoints/).
 
-This maintenance beta uses the documented Kraken API host. Existing settings and accessory identities are retained. Install the `beta` npm tag, not `latest`.
+This stable release includes the tested 0.6.2 betas and Homebridge 2.5.1 compatibility fixes. Install the stable version from Homebridge UI (the `latest` npm tag after publication). No cache clearing or re-pairing is required.
 
 Matter power is unavailable until fresh live telemetry arrives, and during delayed REST fallback. Daily REST electricity totals do not replace lifetime energy registers. Older custom HomeKit characteristics retain interval averages; they are not live demand. The plugin budgets telemetry at 110 requests per rolling hour and pauses telemetry for an hour after provider throttling. Other integrations sharing your Octopus user also consume the provider's allowance.
 
-Before promoting to stable, check electricity live watts, API authentication, fallback/recovery, restart identity preservation, and gas totals across midnight. Gas calculation and optional daily kWh-to-kW display proxy are unchanged. Never publish credentials or full meter identifiers in diagnostics.
+After updating, check live electricity, gas totals and the three configuration-page tools. Read-only meter outlets reject Off/Toggle commands; Apple Home may show a command error if you try to switch one off. This is intentional and does not indicate a polling failure. Startup explicitly restores the On state and clears cached live power without resetting energy registers or the daily-gas display proxy. Never publish credentials or full meter identifiers in diagnostics.
+
+Homebridge 2.5.1 requires Node.js 22.12 or newer in the Node 22 line, or supported Node.js 24/26 releases.
 
 [![npm version](https://img.shields.io/npm/v/homebridge-octopus-energy-live?style=for-the-badge&logo=npm)](https://www.npmjs.com/package/homebridge-octopus-energy-live) [![npm downloads](https://img.shields.io/npm/dt/homebridge-octopus-energy-live?style=for-the-badge&label=downloads)](https://www.npmjs.com/package/homebridge-octopus-energy-live) [![verified-by-homebridge](https://img.shields.io/badge/homebridge-verified-blueviolet?color=%23491F59&style=for-the-badge&logoColor=%23FFFFFF&logo=homebridge)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
 

@@ -33,7 +33,7 @@ test('declares the transports and supported Node.js versions', () => {
 });
 
 test('declares Homebridge only as a development dependency', () => {
-  assert.equal(packageJson.devDependencies.homebridge, '^2.4.0');
+  assert.equal(packageJson.devDependencies.homebridge, '^2.5.1');
   assert.equal(packageJson.dependencies?.homebridge, undefined);
   assert.equal(packageJson.optionalDependencies?.homebridge, undefined);
   assert.equal(packageJson.peerDependencies?.homebridge, undefined);
@@ -41,7 +41,7 @@ test('declares Homebridge only as a development dependency', () => {
 });
 
 test('keeps stable release and lockfile metadata aligned', () => {
-  assert.equal(packageJson.version, '0.6.2-beta.2');
+  assert.equal(packageJson.version, '0.6.2');
   assert.equal(packageLock.version, packageJson.version);
   assert.equal(packageLock.packages[''].version, packageJson.version);
   assert.equal(packageLock.packages[''].devDependencies.homebridge, packageJson.devDependencies.homebridge);

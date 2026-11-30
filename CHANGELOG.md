@@ -6,6 +6,26 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-11-30
+
+### Added
+
+- Promoted the tested configuration-page connection diagnostics, per-meter reading status and opt-in current tariff prices from the 0.6.2 betas to stable.
+- Connection results mask meter identifiers and hide raw provider errors. Status distinguishes successful fetch time from source reading time and Home Mini from delayed REST data.
+- Tariff information covers current account agreements, VAT-inclusive rates and standing charges, payment methods and separate Economy 7 day/night prices. Tariff checks are on demand and do not change accessory data.
+
+### Fixed
+
+- Explicitly clear cached live power after Matter registration and reassert the read-only meter's On state. Preserve lifetime energy registers and the opt-in daily-gas display proxy.
+- Reject Matter Off/Toggle commands with an appropriate status instead of trying to undo them inside a handler that Homebridge subsequently overrides. Apple Home may report a command error when users try to switch off a meter; readings continue normally.
+- Retain beta safeguards: reject invalid/stale electricity telemetry, preserve lifetime electricity energy through REST fallback and mark fallback power unavailable rather than labelling interval averages as live demand.
+
+### Compatibility
+
+- Development and regression checks target Homebridge 2.5.1. Existing accessory IDs, meter settings, tabs and child-bridge configuration remain unchanged; no cache clearing or re-pairing is required.
+- The beta was reported stable in the maintainer's Homebridge/Apple Home setup for over 24 hours. This does not replace checking the new restart and read-only command fixes on installation.
+- Requests use the documented Kraken API host with the existing telemetry budget and throttling backoff. Experimental gas telemetry and daily-gas power-display proxies remain opt-in; gas calculations are unchanged.
+
 ## [0.6.2-beta.2] - 2026-11-28
 
 ### Added

@@ -22,6 +22,7 @@ import {
 import { GasMeterConfig, OctopusGasMeterAccessory } from './gasAccessory';
 import { GasConsumptionUnit, gasConsumptionToKWh } from './gas';
 import { MeterRole, ReadingSource, ReadingStatusStore } from './status';
+import { readOnlyMeterHandlers, resetMeterStartupState } from './matterMeter';
 
 interface MeterEntry {
   name?: string;
@@ -424,14 +425,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       electricalEnergyMeasurement,
     };
     matterAccessory.handlers = {
-      onOff: {
-        on: async () => {
-          await matter.updateAccessoryState(uuid, matter.clusterNames.OnOff, { onOff: true });
-        },
-        off: async () => {
-          await matter.updateAccessoryState(uuid, matter.clusterNames.OnOff, { onOff: true });
-        },
-      },
+      onOff: readOnlyMeterHandlers(matter.status),
     };
 
     this.logMatterProfile(
@@ -521,14 +515,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       },
     };
     matterAccessory.handlers = {
-      onOff: {
-        on: async () => {
-          await matter.updateAccessoryState(uuid, matter.clusterNames.OnOff, { onOff: true });
-        },
-        off: async () => {
-          await matter.updateAccessoryState(uuid, matter.clusterNames.OnOff, { onOff: true });
-        },
-      },
+      onOff: readOnlyMeterHandlers(matter.status),
     };
 
     this.logMatterProfile(displayName, true, 'imported', true);
@@ -629,14 +616,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       },
     };
     matterAccessory.handlers = {
-      onOff: {
-        on: async () => {
-          await matter.updateAccessoryState(uuid, matter.clusterNames.OnOff, { onOff: true });
-        },
-        off: async () => {
-          await matter.updateAccessoryState(uuid, matter.clusterNames.OnOff, { onOff: true });
-        },
-      },
+      onOff: readOnlyMeterHandlers(matter.status),
     };
 
     this.logMatterProfile(meter.name, true, side === 'import' ? 'imported' : 'exported');
@@ -770,6 +750,9 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
           PLATFORM_NAME,
           accessories,
         );
+        await resetMeterStartupState(matter, accessories, (uuid, cluster) => {
+          this.log.warn(`Could not reset startup ${cluster} state for meter ${uuid}; check the Matter server logs.`);
+        });
         this.log.info(`Submitted ${accessories.length} Matter accessory endpoint(s) for registration.`);
       }
     } finally {

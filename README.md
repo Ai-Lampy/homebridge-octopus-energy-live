@@ -1,70 +1,67 @@
-# Octopus Energy Live for Homebridge
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Ai-Lampy/homebridge-octopus-energy-live/main/assets/plugin-icon.png" width="112" alt="Octopus Energy Live">
+</p>
 
-## 0.6.2 stable
+<h1 align="center">Octopus Energy Live for Homebridge</h1>
 
-The configuration page now provides:
+<p align="center">
+  <a href="https://www.npmjs.com/package/homebridge-octopus-energy-live"><img alt="npm version" src="https://img.shields.io/npm/v/homebridge-octopus-energy-live?logo=npm"></a>
+  <a href="https://www.npmjs.com/package/homebridge-octopus-energy-live"><img alt="Total npm downloads" src="https://img.shields.io/npm/dt/homebridge-octopus-energy-live?label=downloads&amp;color=brightgreen"></a>
+  <a href="https://github.com/homebridge/homebridge/wiki/Verified-Plugins"><img alt="Verified by Homebridge" src="https://img.shields.io/badge/homebridge-verified-491F59?logo=homebridge&amp;logoColor=white"></a>
+</p>
 
-- **Test connection:** tests REST account/meter access with masked identifiers and safe error messages. It does not test Home Mini live telemetry or Apple Home delivery.
-- **Refresh reading status:** shows the running plugin's last successful fetch, source timestamp, and Home Mini/REST source for each meter. Save and restart after installing; status appears after polling. A successful fetch can contain delayed readings. Status files contain no credentials or meter identifiers.
-- **Show current tariffs:** opt in under Account Info, supply your account number, then click to fetch current published unit rates and standing charges including VAT. Import, export and gas agreements are supported. Economy 7 shows both day/night rates, not a claim about which register is active. Prices are a snapshot, not billing estimates or Intelligent charging discounts. No background tariff polling occurs.
+See how much electricity your home is using in Apple Home. Octopus Energy Live reads your Octopus Energy account through Homebridge and presents each electricity meter as a read-only Matter outlet.
 
-Your existing Account Info, Electricity and Gas tabs remain available, including multiple configurations and child-bridge settings. Diagnostics use the currently edited configuration; runtime status reflects saved settings. Accessory identities, gas calculations and energy-display units are unchanged.
+**Live watts require an Octopus Home Mini or compatible telemetry source.** Without one, the plugin can still retrieve half-hourly consumption, but it won't present those readings as live power in Apple Home.
 
-For tariff prices, select your account's payment method (Direct Debit by default). These features use the [Homebridge custom UI API](https://github.com/homebridge/plugin-ui-utils) and [Octopus account and price endpoints](https://developer.oegb-kraken.energy/guides/rest/api-endpoints/).
+[Installation](#installation) · [Configuration](#configuration) · [Troubleshooting](#troubleshooting) · [Release notes](https://github.com/Ai-Lampy/homebridge-octopus-energy-live/blob/main/CHANGELOG.md)
 
-This stable release includes the tested 0.6.2 betas and Homebridge 2.5.1 compatibility fixes. Install the stable version from Homebridge UI (the `latest` npm tag after publication). No cache clearing or re-pairing is required.
+## Features
 
-Matter power is unavailable until fresh live telemetry arrives, and during delayed REST fallback. Daily REST electricity totals do not replace lifetime energy registers. Older custom HomeKit characteristics retain interval averages; they are not live demand. The plugin budgets telemetry at 110 requests per rolling hour and pauses telemetry for an hour after provider throttling. Other integrations sharing your Octopus user also consume the provider's allowance.
-
-After updating, check live electricity, gas totals and the three configuration-page tools. Read-only meter outlets reject Off/Toggle commands; Apple Home may show a command error if you try to switch one off. This is intentional and does not indicate a polling failure. Startup explicitly restores the On state and clears cached live power without resetting energy registers or the daily-gas display proxy. Never publish credentials or full meter identifiers in diagnostics.
-
-Homebridge 2.5.1 requires Node.js 22.12 or newer in the Node 22 line, or supported Node.js 24/26 releases.
-
-[![npm version](https://img.shields.io/npm/v/homebridge-octopus-energy-live?style=for-the-badge&logo=npm)](https://www.npmjs.com/package/homebridge-octopus-energy-live) [![npm downloads](https://img.shields.io/npm/dt/homebridge-octopus-energy-live?style=for-the-badge&label=downloads)](https://www.npmjs.com/package/homebridge-octopus-energy-live) [![verified-by-homebridge](https://img.shields.io/badge/homebridge-verified-blueviolet?color=%23491F59&style=for-the-badge&logoColor=%23FFFFFF&logo=homebridge)](https://github.com/homebridge/homebridge/wiki/Verified-Plugins)
-
-Homebridge platform plugin that publishes live Octopus Energy electricity readings as a Matter energy-monitoring outlet. Optional gas readings remain available through classic HomeKit-compatible meter characteristics. Experimental Home Mini gas telemetry and a gas-to-Matter outlet can be enabled with the limitations described below.
-
-## Data sources
-
-- With an Octopus Home Mini and `accountNumber`, the plugin discovers the electricity meter's device ID and calls Octopus's authenticated GraphQL `smartMeterTelemetry` query. Current demand normally updates every 10 seconds at source; this plugin polls every 30 seconds by default to stay within Octopus's API limits.
-- Without a Home Mini device ID, or whenever live telemetry is temporarily unavailable, the plugin falls back to Octopus's REST consumption endpoint. That endpoint contains half-hour intervals and is not truly live.
-- A Home Mini (or another compatible CAD connected to the meter's Home Area Network) is therefore required for true near-real-time data.
-- Gas uses Octopus's REST consumption endpoint by default. The plugin checks every 5 minutes for a newly published half-hour interval; this is not instantaneous gas flow, and Octopus may publish it after a delay.
-- **Experimental Home Mini Gas Telemetry** uses the GSME `smartMeterTelemetry` feed to calculate today's usage from its cumulative register. It is opt-in for beta testing, auto-discovers the GSME device ID where possible, and falls back to REST on any failure.
-- Octopus returns SMETS1 gas consumption in kWh and SMETS2 gas consumption in m³. The plugin detects the source unit and converts cubic metres to kWh using the UK correction-factor and calorific-value formula.
+- **Electricity:** View live import power in W or kW, with a separate optional outlet for electricity exported to the grid.
+- **Gas:** Track half-hourly usage and today's total in kWh. Apple Home display options are experimental.
+- **Diagnostics:** Test your account and meter access, check when readings last arrived and see which data source each meter uses.
+- **Tariffs:** Look up published electricity and gas prices, including standing charges, from the plugin settings.
 
 ## Requirements
 
-- Node.js 22, 24, or 26 (Node.js 24.21.0 is the current tested baseline)
-- Homebridge 2.2.1 or newer for Apple Home energy data (tested with Homebridge 2.4.0)
-- Homebridge UI 5.29.0 tested, including its Matter monitoring and child-bridge fixes
-- Matter enabled for the main bridge or this plugin's child bridge
-- iOS 27 and a Matter-capable Apple home hub
-- Octopus API key, electricity MPAN, and electricity meter serial
-- Optional gas MPRN and gas meter serial
-- A compatible Octopus Home Mini for live readings; the plugin normally discovers the meter EUI64 automatically
-
-Homebridge 1.x remains compatible with the classic Outlet and Eve characteristics, but cannot publish the Matter electrical measurement clusters used by Apple Home.
+- An Octopus Energy API key, electricity **MPAN** and electricity meter serial number. Find these in your [Octopus account](https://octopus.energy/dashboard/new/accounts/personal-details/api-access/) and on your bill.
+- Your Octopus account number for automatic Home Mini discovery and tariff lookups.
+- **For Apple Home energy readings:** Homebridge 2.2.1 or later in the 2.x series, Matter enabled, iOS 27 and a Matter-capable Apple home hub.
+- **For classic HomeKit only:** Homebridge 1.8 or later in the 1.x series also supports the outlet and Eve characteristics, but not Matter energy readings.
+- Node.js 22.10+, 24 or 26. Follow your Homebridge version's minimum too: [Homebridge 2.5.1](https://github.com/homebridge/homebridge/releases/tag/v2.5.1) requires at least 22.12 on Node 22.
 
 ## Installation
 
-Install `homebridge-octopus-energy-live` from Homebridge UI, enable Matter in Homebridge settings (a child bridge is recommended), and restart Homebridge. Pair the Matter bridge with Apple Home using the Matter QR code shown by Homebridge.
+1. In **Homebridge UI → Plugins**, search for `homebridge-octopus-energy-live` and select **Install**.
+2. Open **Octopus Energy Live → Settings**. Complete **Account Info** and **Electricity** using the table below. Gas and export are optional.
+3. Click **Test connection**, check the results, then save your settings.
+4. Enable **Matter** on the bridge running the plugin. A dedicated child bridge is recommended. Restart that bridge.
+5. If the bridge isn't already paired, open **Apple Home → Add Accessory** and scan its Matter QR code. One code pairs the whole bridge, including its meter outlets.
+6. Once polling starts, open **Refresh reading status** in the plugin settings. Check that electricity reports **Home Mini telemetry** if you expect live watts.
 
-To publish the classic HomeKit gas meter service as well, open the plugin's child bridge settings in Homebridge UI, enable **HAP**, save, and restart the child bridge. HAP is controlled by Homebridge rather than by the plugin. Pairing the HAP child bridge is optional and separate from Matter. The custom **Gas Consumption Today** characteristic is visible in Homebridge and compatible third-party HomeKit apps; Apple Home normally ignores custom characteristics.
-
-### Recommended child bridge Matter setting
-
-If Matter discovery or subscriptions are unreliable, enable **Disable IPv4 (Matter)** in this plugin's Homebridge child bridge settings and restart Homebridge. Matter uses IPv6, and this option prevents Matter's optional IPv4 mDNS listener from competing with services such as Avahi on some installations.
-
-Leave the option disabled if Matter devices cannot be discovered on your network after enabling it. The plugin does not change this Homebridge setting automatically because network requirements vary between installations.
+Already installed? Update through Homebridge UI. Keep your existing settings and pairing. You don't need to clear accessory caches for a routine update.
 
 ## Configuration
+
+| Settings tab | What to enter |
+| --- | --- |
+| **Account Info** | API key and account number. For prices, enable optional tariff information and select your payment method. |
+| **Electricity** | The import MPAN and meter serial. If you export electricity, expand **Export Meter (Optional)** and enter the export MPAN and corresponding serial. |
+| **Gas** | The gas **MPRN** and gas meter serial. Leave **Consumption Unit** on Automatic when using account discovery. |
+
+For multiple installations, select the configuration you want to edit before making changes. Treat your API key like a password.
+
+<details>
+<summary>Example JSON for manual configuration</summary>
+
+Add this object to the Homebridge `platforms` array. Replace the placeholders and omit the entire `gas` or `export` object if you don't use that meter. The required electricity meter uses the key `import`.
 
 ```json
 {
   "platform": "OctopusEnergyLive",
   "name": "Octopus Energy Live",
-  "apiKey": "sk_live_your_key",
+  "apiKey": "YOUR_API_KEY",
   "accountNumber": "A-12345678",
   "pollSeconds": 30,
   "import": {
@@ -91,73 +88,73 @@ Leave the option disabled if Matter devices cannot be discovered on your network
 }
 ```
 
-Electricity import is required; gas and electricity export are optional. The Homebridge settings screen separates configuration into **Account Info**, **Electricity**, and **Gas** tabs. This changes only the layout: all JSON keys remain unchanged, so existing installations and cached Apple Home accessories keep working. The required electricity section still uses the `import` key. The plugin normally discovers the Home Mini meter device ID from `accountNumber`, MPAN, and meter serial. If discovery does not work, `homeMiniDeviceId` can be set manually to the EUI64 of the physical electricity meter connected to the Home Mini. It is not the MPAN, printed meter serial, or Home Mini serial, and is usually formatted as eight hexadecimal byte pairs separated by hyphens.
+</details>
 
-Gas uses an **MPRN** (Meter Point Reference Number), not an MPAN. Leave `unit` set to `auto` when an account number is configured. If Octopus cannot return the meter's `consumptionUnits`, choose `m3` for a SMETS2 meter or `kWh` for a SMETS1 meter. Enabling `useLiveTelemetry` attempts to discover the GSME EUI64 automatically. The optional nested `homeMiniDeviceId` setting is only an override for that gas device ID.
+### Home Mini and polling
 
-When experimental gas telemetry is enabled, electricity live polling is limited to 60 seconds and gas telemetry refreshes every 30 minutes. The configurable 5–30 minute gas interval applies to the REST source. This keeps combined telemetry calls below Octopus's documented 125-request-per-user hourly limit.
+The plugin uses Octopus's cloud API, not a direct connection to the Home Mini. It normally discovers the meter automatically. Only use **Live Data Settings** to override the device ID if discovery fails. The EUI64 identifies the physical meter, not the Home Mini, MPAN or printed serial number. It consists of eight hexadecimal byte pairs. Gas has its own override under **Gas Data Settings**.
 
-Treat the API key as a password. The plugin exchanges it for a short-lived Kraken token in memory and never logs either credential.
+| Source | Default behaviour |
+| --- | --- |
+| Home Mini electricity | Checks every 30 seconds, or at least 60 seconds apart when experimental gas telemetry is enabled. |
+| Electricity without live telemetry | Uses delayed half-hourly consumption. Matter live power is unavailable until fresh telemetry arrives. |
+| Gas consumption API | Checks every 5 minutes for newly published half-hourly intervals. The refresh interval can be set to 5–30 minutes. |
+| Experimental Home Mini Gas Telemetry | Refreshes the UK daily total every 30 minutes and falls back to the consumption API if needed. This is not instantaneous gas flow. |
+
+The plugin limits telemetry requests to 110 per rolling hour per instance and pauses them for an hour if Octopus rate-limits requests. Other integrations using the same account can also consume the provider's allowance.
 
 ## Apple Home and Matter
 
-When Matter is enabled, each configured electricity meter is registered as a Matter `OnOffOutlet` with:
+Electricity meters appear as **read-only outlets**. They cannot switch your supply on or off. Apple Home may report a command error if you try to turn one off. The plugin clears cached live power on restart and preserves confirmed lifetime electricity readings during fallback.
 
-- `ElectricalPowerMeasurement.activePower` in milliwatts
-- `ElectricalEnergyMeasurement.cumulativeEnergyImported` for import
-- `ElectricalEnergyMeasurement.cumulativeEnergyExported` for export
+The outlet can show current watts even if Apple Home doesn't list it separately in the Energy summary. Export power may remain at zero if the meter does not provide live export data.
 
-At registration, the plugin logs the intended Matter device types and cluster IDs. Homebridge debug logging additionally records that Homebridge assigns the endpoint number and supplies `PowerTopology` (`0x009C`) using `TreeTopology`. These diagnostics confirm that measurement data belongs to a bridged outlet endpoint rather than Matter Endpoint 0.
+### Gas display options
 
-Matter and Homebridge do not currently expose a native gas-meter device type. Gas is therefore not published to Matter by default. If **Experimental Matter Outlet** is enabled, the plugin represents gas as an always-on electrical outlet with `ElectricalEnergyMeasurement.cumulativeEnergyImported`. With Home Mini gas telemetry enabled, the endpoint retains `ElectricalPowerMeasurement` for Apple Home's monitored-outlet classification but marks active power unavailable because GSME readings are delayed energy intervals rather than instantaneous demand. Apple Home still presents it as a power socket rather than a native gas meter.
+The plugin does not expose a native Matter gas meter. Under **Gas → Apple Home and Matter (Experimental)**, choose only the options you need:
 
-The opt-in **Show Today's Usage in Matter (Beta)** setting additionally publishes `periodicEnergyImported`, with UK-local day-start and observation timestamps, for the current day's gas total. Home Mini gas telemetry refreshes this value every 30 minutes. This is the correct Matter representation for period energy, but Apple Home decides whether to display it. Enabling it changes the gas endpoint profile and replaces the previous experimental gas endpoint; electricity endpoints are unaffected.
+- **Experimental Matter Outlet** adds a gas outlet with cumulative energy. A blank live-power field is expected.
+- **Show Today's Usage in Matter (Beta)** adds the UK daily total as periodic energy to that outlet. Apple Home may not display it. Enabling this changes the gas endpoint and can replace the previous gas outlet.
+- **Separate Gas Used Today Accessory (Beta)** adds a separate outlet that displays the daily total using Apple Home's power field. It can be enabled independently.
 
-The separate opt-in **Gas Used Today** accessory publishes the same UK-day total on its own Matter endpoint. Its cumulative field remains the lifetime gas register and its reset-at-midnight value is published as `periodicEnergyImported`, so the endpoint never violates Matter's monotonic cumulative-energy rules. Because Apple Home currently hides periodic energy on an outlet tile, this explicitly experimental accessory also maps the numeric daily kWh total to active kW: `1.62 kWh` used today is presented as `1.62 kW`. This is a display proxy, not instantaneous gas demand, and Apple may include it in electrical power summaries.
+> **Important:** If you use the separate daily outlet, **1.62 kWh used today appears as 1.62 kW**. This is a display workaround, not a live power measurement. Apple Home may count it towards electrical power totals. Leave it off if you rely on those totals.
 
-One Matter setup code commissions the whole Homebridge child bridge. Electricity, optional export, and an enabled experimental gas outlet are endpoints inside that bridge; individual endpoints do not receive separate setup codes.
+For the actual daily kWh value in a compatible third-party HomeKit app, enable **HAP** on the child bridge, save, restart and pair the HomeKit bridge separately. Apple Home normally hides the custom **Gas Consumption Today** characteristic.
 
-The plugin also keeps read-only HomeKit Outlet services with Eve characteristics. Third-party HomeKit apps can use these values even when Matter is disabled.
+## Diagnostics and tariffs
 
-## Limitations
+Open the plugin settings and select the configuration you want to check.
 
-- This is cloud polling, not a direct local connection to the Home Mini.
-- Octopus live telemetry can be unavailable or rate-limited. The last value remains visible while the plugin retries and uses interval data where possible.
-- Some smart meter models do not provide live export. In that case export power can remain at zero even though delayed export energy is available.
-- Default gas readings are half-hourly and can arrive late; checking every five minutes only discovers new intervals sooner. Experimental Home Mini gas telemetry depends on Octopus exposing a GSME telemetry device for the account and is not available to every meter.
-- Matter has no native gas meter type in Homebridge's public plugin API. The experimental gas endpoint is therefore presented as an electrical outlet, not a true gas meter.
-- SMETS2 gas is converted from m³ using a representative calorific value of 39.2 MJ/m³. The official app or bill can differ slightly because the billing calorific value varies by region and day.
-- Apple Home can show current watts supplied by a Matter outlet, but its Energy Summary does not automatically list every accessory that exposes Matter electrical-measurement clusters. Apple's documented unified Energy experience uses entitled EnergyKit apps, which a Homebridge plugin cannot provide.
-- Homebridge's Matter bridge is community software and is not a certified Matter product, so Apple Home may show an uncertified-accessory warning.
+- **Test connection** checks account and meter access over REST using your current edits. It masks meter identifiers. It does not test live telemetry or Apple Home delivery.
+- **Refresh reading status** shows the running plugin's last attempt, last successful fetch, source reading time and source for each meter. A recent fetch can contain an older reading. Save and restart to apply changes to the running plugin.
+- **Show current tariffs** retrieves VAT-inclusive unit rates in p/kWh and standing charges in p/day on demand. It uses the active agreements and selected payment method. Economy 7 shows both rates, not which register is active. Prices are snapshots, not bill estimates, and may exclude individual discounts or Intelligent charging adjustments.
 
-## Development and GitHub builds
+Connection and tariff checks each have a 60-second cooldown within the settings session. See [Octopus's account, consumption and pricing documentation](https://developer.oegb-kraken.energy/guides/rest/api-endpoints/).
 
-```bash
-npm ci
-npm run lint
-npm test
-npm pack --dry-run
-```
+## Troubleshooting
 
-`npm test` compiles TypeScript into `dist/` before running the unit tests. The GitHub Actions workflow runs this sequence on Node.js 22, 24, and 26 for every pull request and every push to `main`. Publishing is only performed when a repository maintainer explicitly runs the manual workflow.
+| Symptom | What to check |
+| --- | --- |
+| The outlet shows On but no watts | Check **Refresh reading status**. If it shows delayed REST data, verify Home Mini access and remove any incorrect device ID override. |
+| Gas usage differs from the Octopus app | Compare the same UK day and latest available interval. SMETS2 readings normally arrive in m³, SMETS1 in kWh. The plugin uses 39.2 MJ/m³ for conversion; billed values can vary. |
+| A meter is missing from Apple Home | Check Matter is enabled on the correct bridge, then check the bridge's accessories in Apple Home. New outlets share the existing bridge pairing. |
+| Matter discovery is unreliable | If your network supports IPv6, try **Disable IPv4 (Matter)** in the child-bridge settings and restart. Revert the setting if discovery gets worse. |
+| No runtime status appears | Save, restart the plugin's bridge and wait for the first poll. Check the Homebridge logs for discovery or authentication errors. |
 
-Running the manual **Publish to npm** workflow publishes the package version and then creates a matching `vX.Y.Z` GitHub Release. The release body is taken from that version's section in `CHANGELOG.md`, followed by a direct link to the published npm package. Re-running the workflow is safe when npm publication succeeded but release creation did not; it also repairs the notes on an existing matching GitHub Release.
+## Support and donations
 
-## Links
+[Report an issue](https://github.com/Ai-Lampy/homebridge-octopus-energy-live/issues/new) with the plugin, Homebridge, Homebridge UI and Node.js versions, the affected meter and a short log excerpt. Remove API keys, account details, full meter identifiers and pairing codes first.
 
-- [Octopus Energy API documentation](https://developer.octopus.energy/)
-- [Octopus Energy REST consumption documentation](https://developer.octopus.energy/guides/rest/api-endpoints/)
-- [Octopus Energy smart-meter telemetry schema](https://developer.octopus.energy/graphql/reference/queries/smartmetertelemetry/)
-- [Apple EnergyKit documentation](https://developer.apple.com/documentation/EnergyKit)
-- [Homebridge Matter documentation](https://github.com/homebridge-plugins/homebridge-matter/wiki)
-- [GitHub repository](https://github.com/Ai-Lampy/homebridge-octopus-energy-live)
+If you'd like to support development, [donate via PayPal](https://paypal.me/lxmitch).
 
-## Project status and attribution
+## Changelog and development
 
-Octopus Energy Live is an independent community project maintained by `lxmitch`. It is not affiliated with or endorsed by Octopus Energy, Apple, or the Homebridge project.
+See the [changelog](https://github.com/Ai-Lampy/homebridge-octopus-energy-live/blob/main/CHANGELOG.md) for version-specific changes and [GitHub Releases](https://github.com/Ai-Lampy/homebridge-octopus-energy-live/releases) for published versions.
 
-This project began from the MIT-licensed `icebondx/homebridge-octopus-energy` codebase and retains attribution to its original contributor. The live telemetry, Matter electrical sensor integration, tests, current configuration interface, and release infrastructure are maintained in this independent project.
+For local checks, run `npm ci`, `npm run lint`, `npm test` and `npm pack --dry-run --ignore-scripts`. GitHub Actions checks Node.js 22, 24 and 26. Publishing is manual. See [Contributing](https://github.com/Ai-Lampy/homebridge-octopus-energy-live/blob/main/CONTRIBUTING.md).
 
-## License
+## Attribution and licence
 
-MIT
+Octopus Energy Live is an independent community project maintained by [Ai-Lampy](https://github.com/Ai-Lampy) (npm: `lxmitch`). It is not affiliated with or endorsed by Octopus Energy, Apple or Homebridge.
+
+Based on [icebondx/homebridge-octopus-energy](https://github.com/icebondx/homebridge-octopus-energy). Distributed under the [MIT licence](https://github.com/Ai-Lampy/homebridge-octopus-energy-live/blob/main/LICENSE).

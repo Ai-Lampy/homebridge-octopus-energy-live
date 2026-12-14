@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3-beta.1] - 2026-12-14
+
+### Changed
+
+- Gas Used Today now has its own visible Apple Home section on the Gas tab. The original Gas Meter outlet and its periodic energy option are under Advanced.
+- Existing settings and accessory IDs stay unchanged. To remove the extra socket that only shows On, keep Gas Used Today enabled, turn off both Advanced gas outlet options, save and restart the child bridge.
+- Gas Used Today still displays daily kWh using Apple Home's power field. This is not live power and can affect electricity totals.
+
 ## [0.6.2] - 2026-11-30
 
 ### Added

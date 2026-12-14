@@ -111,11 +111,14 @@ The outlet can show current watts even if Apple Home doesn't list it separately 
 
 ### Gas display options
 
-The plugin does not expose a native Matter gas meter. Under **Gas → Apple Home and Matter (Experimental)**, choose only the options you need:
+For one gas tile, open **Gas → Apple Home** and enable **Show Gas Used Today in Apple Home**. This shows the total since UK midnight and works without the original Gas Meter outlet.
 
-- **Experimental Matter Outlet** adds a gas outlet with cumulative energy. A blank live-power field is expected.
-- **Show Today's Usage in Matter (Beta)** adds the UK daily total as periodic energy to that outlet. Apple Home may not display it. Enabling this changes the gas endpoint and can replace the previous gas outlet.
-- **Separate Gas Used Today Accessory (Beta)** adds a separate outlet that displays the daily total using Apple Home's power field. It can be enabled independently.
+Upgrading keeps both tiles if you enabled both. To remove the extra socket that only shows **On**, open **Gas → Advanced: Gas Meter Outlet (Experimental)**. Turn off both options below, save once and restart the child bridge. Check any automations that use the original outlet first.
+
+- **Show Gas Meter outlet** exposes cumulative energy on a Matter outlet, not a native gas meter.
+- **Add daily energy to the Gas Meter outlet** adds periodic energy to that outlet. Apple Home may not show it. Changing this option can replace the original outlet.
+
+On stable v0.6.2, the same controls are under **Gas → Apple Home and Matter (Experimental)**. Keep **Separate Gas Used Today Accessory (Beta)** enabled for the daily tile.
 
 > **Important:** If you use the separate daily outlet, **1.62 kWh used today appears as 1.62 kW**. This is a display workaround, not a live power measurement. Apple Home may count it towards electrical power totals. Leave it off if you rely on those totals.
 

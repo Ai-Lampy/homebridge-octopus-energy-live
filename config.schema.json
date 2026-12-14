@@ -102,20 +102,20 @@
           },
           "exposeToMatter": {
             "type": "boolean",
-            "title": "Experimental Matter Outlet",
-            "description": "Expose gas as an electrical energy-monitoring outlet. Apple Home will show a power socket, may not display its gas kWh, and will not treat it as a native gas meter. Leave disabled unless you accept this limitation.",
+            "title": "Show Gas Meter outlet",
+            "description": "Adds an outlet for cumulative gas energy. Apple Home may show only On. Leave this off if you only want Gas Used Today.",
             "default": false
           },
           "exposeDailyUsageToMatter": {
             "type": "boolean",
-            "title": "Show Today's Usage in Matter (Beta)",
-            "description": "Adds the standards-based Matter Periodic Energy value for gas used today. Experimental: Apple Home may choose not to display this value. Requires Experimental Matter Outlet and creates a new gas Matter endpoint when enabled.",
+            "title": "Add daily energy to the Gas Meter outlet",
+            "description": "Requires Show Gas Meter outlet. Adds periodic energy to that outlet, which Apple Home may not display. Changing this setting can replace the Gas Meter endpoint. It does not control Gas Used Today.",
             "default": false
           },
           "exposeDailyUsageAccessory": {
             "type": "boolean",
-            "title": "Separate Gas Used Today Accessory (Beta)",
-            "description": "Creates a separate Matter outlet named Gas Used Today. The true UK-day total is published as kWh periodic energy, while an experimental display proxy maps the same number to kW so Apple Home can show it on the outlet screen (for example, 1.62 kWh appears as 1.62 kW). This is not instantaneous gas power and may affect Apple's electrical energy summaries.",
+            "title": "Show Gas Used Today in Apple Home",
+            "description": "Shows gas used since UK midnight on a Matter outlet. No other gas outlet is needed. Apple Home displays 1.62 kWh as 1.62 kW. This is not live power and may inflate electricity totals.",
             "default": false
           },
           "pollMinutes": {
@@ -231,6 +231,13 @@
             },
             {
               "type": "fieldset",
+              "title": "Apple Home",
+              "items": [
+                "gas.exposeDailyUsageAccessory"
+              ]
+            },
+            {
+              "type": "fieldset",
               "title": "Gas Data Settings",
               "expandable": true,
               "expanded": false,
@@ -242,13 +249,12 @@
             },
             {
               "type": "fieldset",
-              "title": "Apple Home and Matter (Experimental)",
+              "title": "Advanced: Gas Meter Outlet (Experimental)",
               "expandable": true,
               "expanded": false,
               "items": [
                 "gas.exposeToMatter",
-                "gas.exposeDailyUsageToMatter",
-                "gas.exposeDailyUsageAccessory"
+                "gas.exposeDailyUsageToMatter"
               ]
             }
           ]

@@ -41,7 +41,7 @@ test('declares Homebridge only as a development dependency', () => {
 });
 
 test('keeps stable release and lockfile metadata aligned', () => {
-  assert.equal(packageJson.version, '0.6.2');
+  assert.equal(packageJson.version, '0.6.3-beta.1');
   assert.equal(packageLock.version, packageJson.version);
   assert.equal(packageLock.packages[''].version, packageJson.version);
   assert.equal(packageLock.packages[''].devDependencies.homebridge, packageJson.devDependencies.homebridge);
@@ -146,13 +146,21 @@ test('organises settings into account, electricity, and gas tabs without changin
     'gas.mprn',
     'gas.meterSerial',
     'gas.unit',
+    'gas.exposeDailyUsageAccessory',
     'gas.pollMinutes',
     'gas.useLiveTelemetry',
     'gas.homeMiniDeviceId',
     'gas.exposeToMatter',
     'gas.exposeDailyUsageToMatter',
-    'gas.exposeDailyUsageAccessory',
   ]);
+  const groups = tabs.find(tab => tab.title === 'Gas').items;
+  const daily = groups.find(group => group.title === 'Apple Home');
+  assert.deepEqual(daily.items, ['gas.exposeDailyUsageAccessory']);
+  assert.notEqual(daily.expandable, true);
+  const advanced = groups.find(group => group.title.startsWith('Advanced:'));
+  assert.equal(advanced.expandable, true);
+  assert.equal(advanced.expanded, false);
+  assert.deepEqual(advanced.items, ['gas.exposeToMatter', 'gas.exposeDailyUsageToMatter']);
 
   const layoutKeys = Object.values(keysByTab).flat();
   assert.equal(layoutKeys.length, new Set(layoutKeys).size);

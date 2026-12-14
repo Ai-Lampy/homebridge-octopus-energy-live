@@ -141,6 +141,7 @@ test('custom UI preserves multiple configurations, hidden fields, meter identifi
   const existing = [{ ...config, _bridge: { username: 'AA:BB', port: 5555 }, hiddenOption: true },
     { ...config, name: 'Other account', import: { mpan: '2222222222222', meterSerial: 'OTHER' } }];
   let onChange;
+  existing[0].gas = { ...config.gas, exposeToMatter: true, exposeDailyUsageToMatter: true, useLiveTelemetry: true };
   let updated;
   const schema = require('../config.schema.json');
   const context = { document: { getElementById: element, createElement: () => ({}) },
@@ -161,6 +162,11 @@ test('custom UI preserves multiple configurations, hidden fields, meter identifi
   assert.equal(updated[0].hiddenOption, true);
   assert.equal(updated[1].import.mpan, '2222222222222');
   assert.equal(updated[0].showTariffInformation, true);
+  assert.deepEqual({ ...updated[0].gas }, { ...existing[0].gas, exposeDailyUsageAccessory: true });
+  onChange({ gas: { exposeToMatter: false, exposeDailyUsageToMatter: false } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual({ ...updated[0].gas }, { ...config.gas, useLiveTelemetry: true,
+    exposeDailyUsageAccessory: true, exposeToMatter: false, exposeDailyUsageToMatter: false });
 });
 
 test('npm ships the UI and status implementation with tariff defaults off', () => {

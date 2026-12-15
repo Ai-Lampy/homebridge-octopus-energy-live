@@ -130,5 +130,6 @@ jobs:
           package-manager-cache: false
       - name: Install npm with trusted dist-tag support
         run: npm install --global npm@11.21.0 --ignore-scripts
-      - name: Remove beta only when superseded by the published stable version
+      - name: Wait for npm latest and remove only a superseded beta tag
+        timeout-minutes: 10
         run: node scripts/cleanup-beta.mjs

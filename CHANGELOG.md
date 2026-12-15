@@ -6,6 +6,20 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4-beta.1] - 2026-12-15
+
+### Fixed
+
+- Reject missing, blank, negative or out-of-date gas register readings. Fall back to REST when Home Mini data is insufficient and label delayed readings in settings.
+- Reset daily gas usage at UK midnight, including after a restart or failed poll. Preserve cumulative energy and existing accessory IDs.
+- Prevent the default electricity schedule from exhausting the hourly telemetry budget. Existing 30-second settings now run at 35 seconds, or 60 seconds when gas telemetry is enabled.
+- Bound Octopus response sizes and keep timeouts active while reading response bodies.
+
+### Changed
+
+- Require Node.js 22.12 or later on the 22.x line. Node.js 24 and 26 remain supported.
+- Updated three development dependencies to address npm advisories.
+
 ## [0.6.3] - 2026-12-15
 
 ### Changed

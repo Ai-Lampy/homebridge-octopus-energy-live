@@ -20,7 +20,7 @@ test('calculates gas used today from cumulative Home Mini telemetry', () => {
     { readAt: '2026-08-13T00:00:00+01:00', consumption: '500000', demand: '0' },
     { readAt: '2026-08-13T08:00:00+01:00', consumption: '500420', demand: '25' },
     { readAt: '2026-08-13T12:00:00+01:00', consumption: '500860', consumptionDelta: '440', demand: '40' },
-  ]);
+  ], new Date('2026-08-13T12:05:00+01:00'));
 
   assert.equal(reading.todayKWh, 0.86);
   assert.equal(reading.intervalKWh, 0.44);
@@ -49,7 +49,7 @@ test('includes usage reported by the first Home Mini telemetry sample of the day
       consumptionDelta: '0',
       demand: '0',
     },
-  ]);
+  ], new Date('2026-08-14T06:15:00+01:00'));
 
   assert.equal(reading.intervalKWh, 0);
   assert.equal(reading.todayKWh, 0.15);
@@ -77,11 +77,9 @@ test('publishes gas energy in kWh without relabelling cubic metres', () => {
   assert.equal(gasConsumptionToKWh(Number.NaN, 'kWh'), 0);
 });
 
-test('never publishes a negative telemetry interval', () => {
-  const reading = parseGasTelemetry([
+test('rejects a backwards register rather than publishing a false zero', () => {
+  assert.throws(() => parseGasTelemetry([
     { readAt: '2026-08-14T06:00:00+01:00', consumption: '1000', consumptionDelta: '0' },
     { readAt: '2026-08-14T06:05:00+01:00', consumption: '900', consumptionDelta: '-100' },
-  ]);
-  assert.equal(reading.intervalKWh, 0);
-  assert.equal(reading.todayKWh, 0);
+  ], new Date('2026-08-14T06:10:00+01:00')), /register sequence/);
 });

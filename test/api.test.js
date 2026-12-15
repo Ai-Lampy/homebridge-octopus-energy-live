@@ -9,7 +9,7 @@ function clientWithResponse(body, status = 200) {
   const calls = [];
   client.fetchWithTimeout = async (url, init) => {
     calls.push({ url, init });
-    return { ok: status === 200, status, json: async () => body };
+    return { ok: status === 200, status, data: body };
   };
   return { client, calls };
 }

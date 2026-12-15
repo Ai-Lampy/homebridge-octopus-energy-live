@@ -1,3 +1,5 @@
+import { ukDayStart } from './octopusUrls';
+
 export type GasConsumptionUnit = 'kWh' | 'm³';
 
 export interface GasTelemetrySample {
@@ -19,6 +21,25 @@ export const DEFAULT_GAS_POLL_MINUTES = 5;
 export const MINIMUM_GAS_POLL_MINUTES = 5;
 export const MAXIMUM_GAS_POLL_MINUTES = 30;
 export const GAS_TELEMETRY_POLL_MINUTES = 30;
+
+export function nextGasMidnight(now: Date): Date {
+  // Local days can be 23 or 25 hours. Noon tomorrow always belongs to the next UK day.
+  return ukDayStart(new Date(ukDayStart(now).getTime() + 36 * 3_600_000));
+}
+
+export function rollGasDay(context: {
+  gasDayStart?: string;
+  lastGasReadAt?: string;
+  lastGasTotalConsumption?: number;
+}, now = new Date()): boolean {
+  const today = ukDayStart(now).toISOString();
+  const previous = context.gasDayStart ?? (context.lastGasReadAt && Number.isFinite(Date.parse(context.lastGasReadAt))
+    ? ukDayStart(new Date(context.lastGasReadAt)).toISOString() : undefined);
+  context.gasDayStart = today;
+  if (previous === today) return false;
+  context.lastGasTotalConsumption = 0;
+  return true;
+}
 
 export function gasPollIntervalMs(minutes: number | undefined, useLiveTelemetry = false): number {
   if (useLiveTelemetry) {
@@ -56,14 +77,17 @@ export function normaliseGasConsumptionUnit(unit: string | undefined): GasConsum
   throw new Error(`Octopus returned an unknown gas consumption unit${unit ? `: ${unit}` : ''}`);
 }
 
-export function parseGasTelemetry(samples: GasTelemetrySample[]): ParsedGasTelemetry {
+export function parseGasTelemetry(samples: GasTelemetrySample[], now = new Date()): ParsedGasTelemetry {
+  const start = ukDayStart(now).getTime();
   const readings = samples
+    .filter(sample => sample && typeof sample.readAt === 'string')
     .map((sample) => ({
       sample,
       readAt: sample.readAt ? new Date(sample.readAt) : undefined,
       consumptionWh: finiteNumber(sample.consumption),
     }))
-    .filter((reading) => reading.readAt && !Number.isNaN(reading.readAt.getTime()) && reading.consumptionWh !== undefined)
+    .filter(({ readAt, consumptionWh }) => readAt && readAt.getTime() >= start
+      && readAt.getTime() <= now.getTime() + 60_000 && consumptionWh !== undefined && consumptionWh >= 0)
     .sort((left, right) => left.readAt!.getTime() - right.readAt!.getTime());
 
   if (readings.length < 2) {
@@ -73,6 +97,14 @@ export function parseGasTelemetry(samples: GasTelemetrySample[]): ParsedGasTelem
   const first = readings[0];
   const latest = readings[readings.length - 1];
   const previous = readings[readings.length - 2];
+  // Allow one missed half-hour update plus delivery time.
+  if (now.getTime() - latest.readAt!.getTime() > 75 * 60_000) {
+    throw new Error('Home Mini gas telemetry is older than 75 minutes');
+  }
+  if (first.readAt!.getTime() === latest.readAt!.getTime()
+    || readings.some((row, i) => i > 0 && row.consumptionWh! < readings[i - 1].consumptionWh!)) {
+    throw new Error('Invalid Home Mini gas register sequence');
+  }
   const reportedDelta = finiteNumber(latest.sample.consumptionDelta);
   const intervalWh = Math.max(
     0,
@@ -95,6 +127,7 @@ export function parseGasTelemetry(samples: GasTelemetrySample[]): ParsedGasTelem
 }
 
 function finiteNumber(value: string | number | undefined): number | undefined {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
   const parsed = typeof value === 'number' ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 }

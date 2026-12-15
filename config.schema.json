@@ -41,7 +41,7 @@
       "pollSeconds": {
         "type": "number",
         "title": "Polling Interval (seconds)",
-        "description": "Defaults to 30 seconds with a Home Mini device ID, otherwise 300 seconds. Octopus rate-limits live telemetry, so values below 30 seconds are not allowed.",
+        "description": "Home Mini checks at least 35 seconds apart (60 with gas telemetry). Older 30-second settings are adjusted automatically. Without live telemetry the default is 300 seconds.",
         "minimum": 30
       },
       "homeMiniDeviceId": {

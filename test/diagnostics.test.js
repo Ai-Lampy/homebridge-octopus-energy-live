@@ -114,6 +114,10 @@ test('status writes atomically without secrets, preserves last success and match
     assert.equal(data.meters[0].status, 'Latest poll failed');
     assert(data.meters[0].lastSuccess);
     assert.equal(data.meters[1].source, 'rest');
+    assert.equal(data.meters[1].status, 'Delayed REST reading');
+    store.report('gas', true, 1800, 'home-mini', new Date(Date.now() - 76 * 60000));
+    await store.flush();
+    assert.equal((await readingStatus(dir, config)).meters[1].status, 'Stale gas reading');
     const stale = await readingStatus(dir, config, Date.now() + 86400000);
     assert(stale.meters.every(row => row.status === 'No recent poll'));
     assert.equal(statusFile(config), statusFile({ ...config, _bridge: { username: 'AA:BB:CC' } }));

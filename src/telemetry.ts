@@ -1,5 +1,13 @@
 export const OCTOPUS_API_BASE = 'https://api.oegb-kraken.energy/v1';
 
+export const TELEMETRY_LIMIT = 110;
+
+export function electricityPollSeconds(requested: number | undefined, live: boolean, gasLive: boolean): number {
+  // Reserve retry headroom in the rolling hour, including the initial poll.
+  const minimum = live && !gasLive ? Math.ceil(3600 / (TELEMETRY_LIMIT - 5)) : 60;
+  return Number.isFinite(requested) ? Math.max(minimum, Number(requested)) : live ? minimum : 300;
+}
+
 export function normaliseDeviceId(value: string): string {
   const compact = value.trim().replace(/[-:]/g, '');
   if (!/^[0-9a-f]{16}$/i.test(compact)) {

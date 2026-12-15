@@ -1,4 +1,4 @@
-import fetch, { RequestInit, Response } from 'node-fetch';
+import fetch, { RequestInit } from 'node-fetch';
 import { Logger } from 'homebridge';
 import {
   buildLatestConsumptionUrl,
@@ -14,7 +14,7 @@ import {
   parseGasTelemetry,
 } from './gas';
 
-import { isFreshTelemetry, normaliseDeviceId, OCTOPUS_API_BASE } from './telemetry';
+import { isFreshTelemetry, normaliseDeviceId, OCTOPUS_API_BASE, TELEMETRY_LIMIT } from './telemetry';
 
 const GRAPHQL_URL = `${OCTOPUS_API_BASE}/graphql/`;
 const OCTOPUS_REQUEST_TIMEOUT_MS = 20_000;
@@ -270,7 +270,7 @@ export class OctopusApiClient {
       throw new Error(payload.errors.map((error) => error.message ?? 'GraphQL error').join('; '));
     }
 
-    const parsed = parseGasTelemetry(payload.data?.smartMeterTelemetry ?? []);
+    const parsed = parseGasTelemetry(payload.data?.smartMeterTelemetry ?? [], now);
     return {
       intervalConsumption: parsed.intervalKWh,
       totalConsumption: parsed.todayKWh,
@@ -318,7 +318,7 @@ export class OctopusApiClient {
 
   private async fetchIntervalReadingUncached(mpan: string, meterSerial: string): Promise<IntervalReading> {
     const now = new Date();
-    const totalStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0));
+    const totalStart = ukDayStart(now);
     const [latestResponse, todayResponse] = await Promise.all([
       this.fetchRest(buildLatestConsumptionUrl(mpan, meterSerial)),
       this.fetchRest(buildTodayConsumptionUrl(mpan, meterSerial, { now })),
@@ -360,7 +360,8 @@ export class OctopusApiClient {
       throw new Error('No gas consumption records returned');
     }
 
-    const periodEnd = new Date(latest.interval_end ?? latest.period_end ?? Date.now());
+    const periodEnd = new Date(latest.interval_end ?? latest.period_end ?? '');
+    if (!Number.isFinite(periodEnd.getTime())) throw new Error('Missing gas interval timestamp');
     const totalConsumption = (todayResponse.results ?? []).reduce((total, record) => (
       total + (typeof record.consumption === 'number' ? record.consumption : 0)
     ), 0);
@@ -419,7 +420,7 @@ export class OctopusApiClient {
       while (this.telemetryRequests.length && this.telemetryRequests[0] <= now - 3_600_000) {
         this.telemetryRequests.shift();
       }
-      if (now < this.telemetryBlockedUntil || this.telemetryRequests.length >= 110) {
+      if (now < this.telemetryBlockedUntil || this.telemetryRequests.length >= TELEMETRY_LIMIT) {
         throw new Error('Telemetry request budget exhausted or rate-limit cooldown active; using interval data');
       }
       this.telemetryRequests.push(now);
@@ -440,7 +441,7 @@ export class OctopusApiClient {
     if (!response.ok) {
       throw new Error(`Octopus GraphQL HTTP ${response.status}`);
     }
-    const payload = await response.json() as GraphQLResponse<T>;
+    const payload = response.data as GraphQLResponse<T>;
     if (telemetry && payload.errors?.some((error) => /too many requests|rate.?limit/i.test(error.message ?? ''))) {
       this.telemetryBlockedUntil = Date.now() + 60 * 60_000;
     }
@@ -484,7 +485,7 @@ export class OctopusApiClient {
       throw new Error(`Octopus authentication HTTP ${response.status}`);
     }
 
-    const payload = await response.json() as GraphQLResponse<TokenResponse>;
+    const payload = response.data as GraphQLResponse<TokenResponse>;
     if (payload.errors?.length) {
       throw new Error(payload.errors.map((error) => error.message ?? 'Authentication error').join('; '));
     }
@@ -507,24 +508,34 @@ export class OctopusApiClient {
       },
     });
     if (!response.ok) {
-      throw new Error(`Octopus REST HTTP ${response.status}: ${await response.text()}`);
+      throw new Error(`Octopus REST HTTP ${response.status}`);
     }
-    return response.json() as Promise<ConsumptionResponse>;
+    return response.data as ConsumptionResponse;
   }
 
-  private async fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  private async fetchWithTimeout(url: string, init: RequestInit, timeoutMs = OCTOPUS_REQUEST_TIMEOUT_MS) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), OCTOPUS_REQUEST_TIMEOUT_MS);
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      return await fetch(url, { ...init, signal: controller.signal });
+      const response = await fetch(url, {
+        ...init, signal: controller.signal, size: 2 * 1024 * 1024, redirect: 'error',
+      });
+      if (!response.ok) {
+        controller.abort();
+        return { ok: false, status: response.status, data: undefined };
+      }
+      const data = await response.json();
+      return { ok: true, status: response.status, data };
     } catch (error) {
       if (controller.signal.aborted) {
         const timeoutError = new Error(
-          `Octopus API request timed out after ${OCTOPUS_REQUEST_TIMEOUT_MS / 1000} seconds`,
+          `Octopus API request timed out after ${timeoutMs / 1000} seconds`,
         ) as Error & { cause?: unknown };
         timeoutError.cause = error;
         throw timeoutError;
       }
+      // A size-limit failure can leave a streaming response open.
+      controller.abort();
       throw error;
     } finally {
       clearTimeout(timer);

@@ -13,6 +13,7 @@ import { OctopusMeterAccessory, MeterConfig, MeterSide } from './accessory';
 import { PLATFORM_NAME, PLUGIN_NAME } from './settings';
 import { EveCharacteristics, getEveCharacteristics } from './eve';
 import { OctopusApiClient } from './octopusApi';
+import { electricityPollSeconds } from './telemetry';
 import {
   buildMatterCumulativeEnergyMeasurement,
   buildMatterDailyEnergyMeasurement,
@@ -20,7 +21,7 @@ import {
   wattsToMatterMilliwatts,
 } from './energy';
 import { GasMeterConfig, OctopusGasMeterAccessory } from './gasAccessory';
-import { GasConsumptionUnit, gasConsumptionToKWh } from './gas';
+import { GasConsumptionUnit, gasConsumptionToKWh, rollGasDay } from './gas';
 import { MeterRole, ReadingSource, ReadingStatusStore } from './status';
 import { readOnlyMeterHandlers, resetMeterStartupState } from './matterMeter';
 
@@ -86,12 +87,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
   ) {
     this.Eve = getEveCharacteristics(this.api);
     const hasLiveTelemetry = Boolean(config?.homeMiniDeviceId?.trim() || config?.accountNumber?.trim());
-    const defaultPollSeconds = hasLiveTelemetry ? 30 : 300;
-    const minimumPollSeconds = hasLiveTelemetry ? 30 : 60;
-    this.pollSeconds = Math.max(
-      minimumPollSeconds,
-      typeof config?.pollSeconds === 'number' ? config.pollSeconds : defaultPollSeconds,
-    );
+    this.pollSeconds = electricityPollSeconds(config?.pollSeconds, hasLiveTelemetry, config?.gas?.useLiveTelemetry === true);
     this.client = new OctopusApiClient(config?.apiKey ?? '', this.log);
     this.homeMiniDeviceId = config?.homeMiniDeviceId?.trim() || undefined;
 
@@ -163,15 +159,12 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
             error instanceof Error ? error.message : String(error)
           }`,
         );
-        if (this.config.pollSeconds === undefined) {
-          this.pollSeconds = 300;
-        }
+        this.pollSeconds = electricityPollSeconds(this.config.pollSeconds, false, false);
       }
     }
 
-    if (this.config.gas?.useLiveTelemetry === true && this.pollSeconds < 60) {
-      this.pollSeconds = 60;
-      this.log.info('Using a 60-second electricity polling interval to stay within the Octopus telemetry rate limit.');
+    if (this.config.pollSeconds !== undefined && this.pollSeconds > this.config.pollSeconds) {
+      this.log.info(`Using a ${this.pollSeconds}-second electricity polling interval to stay within the Octopus request budget.`);
     }
 
     const activeElectricityUuids = new Set<string>();
@@ -276,6 +269,8 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       this.accessories.push(accessory);
     }
 
+    // Clear yesterday's daily value before constructing either Matter endpoint.
+    const resetDaily = rollGasDay(accessory.context);
     accessory.context.gas = {
       name,
       mprn: meter.mprn,
@@ -300,6 +295,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       this.client,
       matterUuid,
       dailyMatterUuid,
+      resetDaily,
     ));
     this.api.updatePlatformAccessories([accessory]);
   }

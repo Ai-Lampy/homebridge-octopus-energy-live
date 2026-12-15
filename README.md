@@ -29,7 +29,7 @@ See how much electricity your home is using in Apple Home. Octopus Energy Live r
 - Your Octopus account number for automatic Home Mini discovery and tariff lookups.
 - **For Apple Home energy readings:** Homebridge 2.2.1 or later in the 2.x series, Matter enabled, iOS 27 and a Matter-capable Apple home hub.
 - **For classic HomeKit only:** Homebridge 1.8 or later in the 1.x series also supports the outlet and Eve characteristics, but not Matter energy readings.
-- Node.js 22.10+, 24 or 26. Follow your Homebridge version's minimum too: [Homebridge 2.5.1](https://github.com/homebridge/homebridge/releases/tag/v2.5.1) requires at least 22.12 on Node 22.
+- Node.js 22.12+ (22.x), 24.x or 26.x.
 
 ## Installation
 
@@ -63,7 +63,7 @@ Add this object to the Homebridge `platforms` array. Replace the placeholders an
   "name": "Octopus Energy Live",
   "apiKey": "YOUR_API_KEY",
   "accountNumber": "A-12345678",
-  "pollSeconds": 30,
+  "pollSeconds": 35,
   "import": {
     "name": "Electricity Meter",
     "mpan": "YOUR_IMPORT_MPAN",
@@ -96,12 +96,14 @@ The plugin uses Octopus's cloud API, not a direct connection to the Home Mini. I
 
 | Source | Default behaviour |
 | --- | --- |
-| Home Mini electricity | Checks every 30 seconds, or at least 60 seconds apart when experimental gas telemetry is enabled. |
+| Home Mini electricity | Checks at least 35 seconds apart, or 60 seconds with experimental gas telemetry. Older 30-second settings still work and are adjusted automatically. |
 | Electricity without live telemetry | Uses delayed half-hourly consumption. Matter live power is unavailable until fresh telemetry arrives. |
 | Gas consumption API | Checks every 5 minutes for newly published half-hourly intervals. The refresh interval can be set to 5–30 minutes. |
 | Experimental Home Mini Gas Telemetry | Refreshes the UK daily total every 30 minutes and falls back to the consumption API if needed. This is not instantaneous gas flow. |
 
 The plugin limits telemetry requests to 110 per rolling hour per instance and pauses them for an hour if Octopus rate-limits requests. Other integrations using the same account can also consume the provider's allowance.
+
+Gas Used Today resets at UK midnight, even if Octopus is unavailable. Zero after the reset is a starting value, not a confirmed reading. If Home Mini gas readings are invalid or more than 75 minutes old, the plugin tries delayed REST data. An older interval will not replace a positive Home Mini total for the same day. Check reading status for the source and timestamp.
 
 ## Apple Home and Matter
 

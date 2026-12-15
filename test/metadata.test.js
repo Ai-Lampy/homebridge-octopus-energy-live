@@ -29,7 +29,7 @@ test('declares the transports and supported Node.js versions', () => {
   assert(packageJson.keywords.includes('homebridge-plugin'));
   assert(packageJson.keywords.includes('supports-hap'));
   assert(packageJson.keywords.includes('supports-matter'));
-  assert.equal(packageJson.engines.node, '^22.10.0 || ^24.0.0 || ^26.0.0');
+  assert.equal(packageJson.engines.node, '^22.12.0 || ^24.0.0 || ^26.0.0');
 });
 
 test('declares Homebridge only as a development dependency', () => {
@@ -40,10 +40,11 @@ test('declares Homebridge only as a development dependency', () => {
   assert(!packageJson.bundledDependencies?.includes('homebridge'));
 });
 
-test('keeps stable release and lockfile metadata aligned', () => {
-  assert.equal(packageJson.version, '0.6.3');
+test('keeps release and lockfile metadata aligned', () => {
+  assert.equal(packageJson.version, '0.6.4-beta.1');
   assert.equal(packageLock.version, packageJson.version);
   assert.equal(packageLock.packages[''].version, packageJson.version);
+  assert.equal(packageLock.packages[''].engines.node, packageJson.engines.node);
   assert.equal(packageLock.packages[''].devDependencies.homebridge, packageJson.devDependencies.homebridge);
   assert.equal(packageLock.packages[''].devDependencies['@types/node'], packageJson.devDependencies['@types/node']);
 });

@@ -7,7 +7,8 @@ import {
   buildMatterDailyEnergyMeasurement,
   wattsToMatterMilliwatts,
 } from './energy';
-import { GasConsumptionUnit, gasConsumptionToKWh, gasPollIntervalMs } from './gas';
+import { GasConsumptionUnit, gasConsumptionToKWh, gasPollIntervalMs, nextGasMidnight, rollGasDay } from './gas';
+import { ukDayStart } from './octopusUrls';
 
 export interface GasMeterConfig {
   name: string;
@@ -30,6 +31,7 @@ export class OctopusGasMeterAccessory {
   private matterCumulativeKWh = 0;
   private lastMatterIntervalEnd?: string;
   private timer?: NodeJS.Timeout;
+  private midnightTimer?: NodeJS.Timeout;
   private liveTelemetryFailed = false;
   private refreshInProgress = false;
   private matterUpdateFailed = false;
@@ -41,6 +43,7 @@ export class OctopusGasMeterAccessory {
     private readonly client: OctopusApiClient,
     private readonly matterUuid?: string,
     private readonly dailyMatterUuid?: string,
+    private dailyResetPending = false,
   ) {
     const { Service, Characteristic } = this.platform;
     const info = this.accessory.getService(Service.AccessoryInformation);
@@ -91,6 +94,7 @@ export class OctopusGasMeterAccessory {
         this.meter.useLiveTelemetry ? 'Home Mini daily usage refreshes every 30 minutes' : 'checking REST interval data'
       }.`,
     );
+    this.scheduleMidnight();
     void this.refreshNow();
     this.timer = setInterval(
       () => void this.refreshNow(),
@@ -99,9 +103,37 @@ export class OctopusGasMeterAccessory {
   }
 
   public stopPolling(): void {
+    clearTimeout(this.midnightTimer);
+    this.midnightTimer = undefined;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = undefined;
+    }
+  }
+
+  private scheduleMidnight(): void {
+    const now = new Date();
+    this.midnightTimer = setTimeout(() => {
+      this.scheduleMidnight();
+      // An in-flight refresh performs the same check before returning.
+      if (!this.refreshInProgress) {
+        this.refreshInProgress = true;
+        void this.resetDailyUsage().finally(() => { this.refreshInProgress = false; });
+      }
+    }, nextGasMidnight(now).getTime() - now.getTime());
+  }
+
+  private async resetDailyUsage(): Promise<void> {
+    try {
+      if (!rollGasDay(this.accessory.context) && !this.dailyResetPending) return;
+      this.dailyResetPending = true;
+      this.lastTotalConsumption = 0;
+      this.updateCachedCharacteristics();
+      this.platform.api.updatePlatformAccessories([this.accessory]);
+      if (this.dailyMatterUuid || this.meter.exposeDailyUsageToMatter) await this.updateMatter();
+      this.dailyResetPending = false;
+    } catch {
+      this.platform.log.warn('Daily gas reset could not be published; the next reading will retry.');
     }
   }
 
@@ -124,8 +156,17 @@ export class OctopusGasMeterAccessory {
     }
     this.refreshInProgress = true;
     try {
+      await this.resetDailyUsage();
       const reading = await this.fetchReading();
+      if (reading.periodStart.getTime() !== ukDayStart(new Date()).getTime()) {
+        throw new Error('Discarded a gas response from the previous UK day');
+      }
+      if (!reading.valuesAreKWh && this.lastValuesAreKWh && this.lastTotalConsumption > 0
+        && this.lastMatterIntervalEnd && reading.periodEnd.getTime() <= Date.parse(this.lastMatterIntervalEnd)) {
+        throw new Error('Delayed REST gas data is older than the last Home Mini reading; retaining today’s total');
+      }
       const previousIntervalEnd = this.lastMatterIntervalEnd;
+      this.dailyResetPending = false;
       this.lastIntervalConsumption = reading.intervalConsumption;
       this.lastTotalConsumption = reading.totalConsumption;
       this.lastValuesAreKWh = reading.valuesAreKWh === true;
@@ -195,6 +236,7 @@ export class OctopusGasMeterAccessory {
         `Refresh failed for ${this.meter.name}: ${error instanceof Error ? error.message : String(error)}`,
       );
     } finally {
+      await this.resetDailyUsage();
       this.refreshInProgress = false;
     }
   }

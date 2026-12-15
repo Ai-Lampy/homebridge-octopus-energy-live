@@ -18,7 +18,7 @@ async function request(endpoint, key, transport = fetch) {
   const headers = { Accept: 'application/json' };
   if (key) headers.Authorization = `Basic ${Buffer.from(`${key}:`).toString('base64')}`;
   const response = await transport(`${BASE}${endpoint}`, {
-    headers, timeout: 15000, size: 2 * 1024 * 1024, redirect: 'error',
+    headers, signal: AbortSignal.timeout(15000), timeout: 15000, size: 2 * 1024 * 1024, redirect: 'error',
   });
   if (!response.ok) {
     if ([401, 403].includes(response.status)) throw new SafeError('Authentication denied. Check the API key and account access.');
@@ -110,7 +110,10 @@ async function readingStatus(storage, config, now = Date.now()) {
     const poll = Number.isFinite(row.pollSeconds) ? Math.min(86400, Math.max(60, row.pollSeconds)) : 1800;
     meters.push({ meter: role, lastAttempt: attempt, lastSuccess: timestamp(row.lastSuccess), readingTime: timestamp(row.readingTime),
       source: ['home-mini', 'rest'].includes(row.source) ? row.source : 'unknown',
-      status: !attempt || now - Date.parse(attempt) > Math.max(300, poll * 3) * 1000 ? 'No recent poll' : row.ok ? 'Reading received' : 'Latest poll failed' });
+      status: !attempt || now - Date.parse(attempt) > Math.max(300, poll * 3) * 1000 ? 'No recent poll'
+        : !row.ok ? 'Latest poll failed'
+        : role === 'gas' && row.source === 'rest' ? 'Delayed REST reading'
+        : role === 'gas' && now - Date.parse(row.readingTime) > 75 * 60000 ? 'Stale gas reading' : 'Reading received' });
   }
   return { meters, note: 'Last success is when the plugin obtained data; reading time is the source timestamp. REST can be delayed. This does not verify delivery to Apple Home.' };
 }

@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4-beta.2] - 2026-12-15
+
+### Added
+
+- Optional **Show kWh in the accessory name** under Gas → Apple Home. The daily outlet can now report a label such as **Gas Today 13.17 kWh** without sending electrical power or energy measurements.
+- Existing installations keep the power display unless you opt in. Switching modes replaces the daily outlet, so check its room and automations. The electricity meter is unchanged.
+- Apple Home may cache the label. Leave the accessory name unedited and check it after gas usage changes and at UK midnight. Disable the experiment to return to the previous display.
+
 ## [0.6.4-beta.1] - 2026-12-15
 
 ### Fixed

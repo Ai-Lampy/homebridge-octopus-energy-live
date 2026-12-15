@@ -7,7 +7,7 @@ import {
   buildMatterDailyEnergyMeasurement,
   wattsToMatterMilliwatts,
 } from './energy';
-import { GasConsumptionUnit, gasConsumptionToKWh, gasPollIntervalMs, nextGasMidnight, rollGasDay } from './gas';
+import { GasConsumptionUnit, dailyGasLabel, gasConsumptionToKWh, gasPollIntervalMs, nextGasMidnight, rollGasDay } from './gas';
 import { ukDayStart } from './octopusUrls';
 
 export interface GasMeterConfig {
@@ -18,6 +18,7 @@ export interface GasMeterConfig {
   pollMinutes?: number;
   exposeDailyUsageToMatter?: boolean;
   exposeDailyUsageAccessory?: boolean;
+  dynamicDailyName?: boolean;
   useLiveTelemetry?: boolean;
   homeMiniDeviceId?: string;
 }
@@ -35,6 +36,7 @@ export class OctopusGasMeterAccessory {
   private liveTelemetryFailed = false;
   private refreshInProgress = false;
   private matterUpdateFailed = false;
+  private lastDailyLabel?: string;
 
   constructor(
     private readonly platform: OctopusEnergyLivePlatform,
@@ -227,7 +229,7 @@ export class OctopusGasMeterAccessory {
           this.matterCumulativeKWh.toFixed(3)
         } kWh tracked cumulatively`,
       );
-      if (this.dailyMatterUuid && !this.matterUpdateFailed) {
+      if (this.dailyMatterUuid && !this.meter.dynamicDailyName && !this.matterUpdateFailed) {
         this.platform.log.info(`Gas Used Today published to Matter: ${todayKWh.toFixed(3)} kWh.`);
       }
     } catch (error) {
@@ -318,6 +320,19 @@ export class OctopusGasMeterAccessory {
       const todayKWh = this.lastValuesAreKWh
         ? this.lastTotalConsumption
         : gasConsumptionToKWh(this.lastTotalConsumption, this.meter.unit);
+      if (this.meter.dynamicDailyName) {
+        const nodeLabel = dailyGasLabel(todayKWh);
+        if (nodeLabel !== this.lastDailyLabel) {
+          await matter.updateAccessoryState(
+            this.dailyMatterUuid,
+            matter.clusterNames.BridgedDeviceBasicInformation ?? 'bridgedDeviceBasicInformation',
+            { nodeLabel },
+          );
+          this.lastDailyLabel = nodeLabel;
+          this.platform.log.info(`Gas Used Today Matter name submitted: ${nodeLabel}`);
+        }
+        return;
+      }
       await matter.updateAccessoryState(
         this.dailyMatterUuid,
         matter.clusterNames.ElectricalPowerMeasurement,

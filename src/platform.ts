@@ -21,7 +21,7 @@ import {
   wattsToMatterMilliwatts,
 } from './energy';
 import { GasMeterConfig, OctopusGasMeterAccessory } from './gasAccessory';
-import { GasConsumptionUnit, gasConsumptionToKWh, rollGasDay } from './gas';
+import { GasConsumptionUnit, dailyGasLabel, gasConsumptionToKWh, rollGasDay } from './gas';
 import { MeterRole, ReadingSource, ReadingStatusStore } from './status';
 import { readOnlyMeterHandlers, resetMeterStartupState } from './matterMeter';
 
@@ -39,6 +39,7 @@ interface GasMeterEntry {
   exposeToMatter?: boolean;
   exposeDailyUsageToMatter?: boolean;
   exposeDailyUsageAccessory?: boolean;
+  dynamicDailyName?: boolean;
   pollMinutes?: number;
   useLiveTelemetry?: boolean;
   homeMiniDeviceId?: string;
@@ -279,6 +280,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       pollMinutes: meter.pollMinutes,
       exposeDailyUsageToMatter: meter.exposeDailyUsageToMatter === true,
       exposeDailyUsageAccessory: meter.exposeDailyUsageAccessory === true,
+      dynamicDailyName: meter.dynamicDailyName === true,
       useLiveTelemetry,
       homeMiniDeviceId: gasDeviceId,
     } as GasMeterConfig;
@@ -327,6 +329,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
         activeMatterUuids.add(this.dailyGasMatterUuid(
           this.config.gas.mprn,
           this.config.gas.meterSerial,
+          this.config.gas.dynamicDailyName === true,
         ));
       }
     }
@@ -460,7 +463,8 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       return undefined;
     }
 
-    const uuid = this.dailyGasMatterUuid(meter.mprn, meter.meterSerial);
+    const dynamic = meter.dynamicDailyName === true;
+    const uuid = this.dailyGasMatterUuid(meter.mprn, meter.meterSerial, dynamic);
     const existing = this.matterAccessories.find((accessory) => accessory.UUID === uuid);
     const todayKWh = hapAccessory.context.lastGasValuesAreKWh === true
       ? (typeof hapAccessory.context.lastGasTotalConsumption === 'number'
@@ -475,14 +479,15 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
     const lifetimeKWh = typeof hapAccessory.context.matterGasCumulativeKWh === 'number'
       ? hapAccessory.context.matterGasCumulativeKWh
       : 0;
-    const displayName = 'Gas Used Today';
+    const displayName = dynamic ? dailyGasLabel(todayKWh) : 'Gas Used Today';
+    const serialNumber = meter.meterSerial + (dynamic ? '-daily-name' : '-daily');
     const matterAccessory: MatterAccessory = existing ?? {
       UUID: uuid,
       displayName,
       deviceType: matter.deviceTypes.OnOffOutlet,
       manufacturer: 'Octopus Energy',
       model: 'Daily gas energy meter',
-      serialNumber: `${meter.meterSerial}-daily`,
+      serialNumber,
       context: {},
     };
 
@@ -490,15 +495,15 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
     matterAccessory.deviceType = matter.deviceTypes.OnOffOutlet;
     matterAccessory.manufacturer = 'Octopus Energy';
     matterAccessory.model = 'Daily gas energy meter';
-    matterAccessory.serialNumber = `${meter.meterSerial}-daily`;
+    matterAccessory.serialNumber = serialNumber;
     matterAccessory.context = {
       fuel: 'gas',
-      profile: 'daily-usage',
-      powerDisplayProxy: true,
+      profile: dynamic ? 'daily-name' : 'daily-usage',
+      powerDisplayProxy: !dynamic,
       mprn: meter.mprn,
       meterSerial: meter.meterSerial,
     };
-    matterAccessory.clusters = {
+    matterAccessory.clusters = dynamic ? { onOff: { onOff: true } } : {
       onOff: { onOff: true },
       // Apple Home prominently renders active power but currently hides
       // periodic energy on an outlet tile. This opt-in endpoint deliberately
@@ -514,7 +519,11 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
       onOff: readOnlyMeterHandlers(matter.status),
     };
 
-    this.logMatterProfile(displayName, true, 'imported', true);
+    if (dynamic) {
+      this.log.info('Gas Used Today: experimental Matter name only; no electrical measurements on this outlet.');
+    } else {
+      this.logMatterProfile(displayName, true, 'imported', true);
+    }
     this.queueMatterRegistration(matterAccessory);
     if (existing) {
       this.log.info('Restoring cached Matter daily gas accessory', displayName);
@@ -525,8 +534,10 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
     return uuid;
   }
 
-  private dailyGasMatterUuid(mprn: string, meterSerial: string): string {
-    return this.api.hap.uuid.generate(`matter-gas-daily-usage-${mprn}-${meterSerial}`);
+  private dailyGasMatterUuid(mprn: string, meterSerial: string, dynamic: boolean): string {
+    // Do not restore the old outlet's cached electrical clusters on a name-only endpoint.
+    const prefix = dynamic ? 'matter-gas-daily-name-' : 'matter-gas-daily-usage-';
+    return this.api.hap.uuid.generate(`${prefix}${mprn}-${meterSerial}`);
   }
 
   private async registerMeter(side: MeterSide, meter: MeterEntry): Promise<void> {

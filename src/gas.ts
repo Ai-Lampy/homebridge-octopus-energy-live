@@ -22,6 +22,12 @@ export const MINIMUM_GAS_POLL_MINUTES = 5;
 export const MAXIMUM_GAS_POLL_MINUTES = 30;
 export const GAS_TELEMETRY_POLL_MINUTES = 30;
 
+export function dailyGasLabel(kWh: number): string {
+  const label = `Gas Today ${kWh.toFixed(2)} kWh`;
+  // Matter nodeLabel is limited to 32 UTF-8 bytes. These labels are ASCII.
+  return Number.isFinite(kWh) && kWh >= 0 && label.length <= 32 ? label : 'Gas Today unavailable';
+}
+
 export function nextGasMidnight(now: Date): Date {
   // Local days can be 23 or 25 hours. Noon tomorrow always belongs to the next UK day.
   return ukDayStart(new Date(ukDayStart(now).getTime() + 36 * 3_600_000));

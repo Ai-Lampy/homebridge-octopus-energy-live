@@ -6,6 +6,9 @@ const os = require('node:os');
 const { EventEmitter } = require('node:events');
 const { pathToFileURL } = require('node:url');
 const { readOnlyMeterHandlers, resetMeterStartupState } = require('../dist/matterMeter');
+const { OctopusEnergyLivePlatform } = require('../dist/platform');
+const { OctopusGasMeterAccessory } = require('../dist/gasAccessory');
+const { dailyGasLabel } = require('../dist/gas');
 
 const clusterNames = { OnOff: 'onOff', ElectricalPowerMeasurement: 'electricalPowerMeasurement' };
 
@@ -57,7 +60,45 @@ test('all three meter profiles use read-only handlers and reset only after regis
   assert(source.indexOf('await resetMeterStartupState') > source.indexOf('await matter.registerPlatformAccessories'));
 });
 
-test('real Homebridge 2.5.1 offline Matter endpoint rejects switching and clears restored power', { timeout: 20000 }, async () => {
+function gasPlatform(matter) {
+  return Object.assign(Object.create(OctopusEnergyLivePlatform.prototype), {
+    api: { matter, isMatterEnabled: () => true, hap: { uuid: { generate: value => value } } },
+    log: { info() {}, debug() {} }, accessories: [], matterAccessories: [],
+    pendingMatterRegistrations: [], pendingMatterUnregistrations: [],
+    config: { gas: { mprn: '123456789', meterSerial: 'sample', exposeDailyUsageAccessory: true } },
+  });
+}
+
+test('daily name mode is opt-in, reversible and replaces only the daily gas endpoint', async () => {
+  const platform = gasPlatform({ deviceTypes: { OnOffOutlet: 'outlet' } });
+  const gas = platform.config.gas;
+  const cached = { context: { lastGasValuesAreKWh: true, lastGasTotalConsumption: 13.173 } };
+  const register = () => platform.registerMatterDailyGasUsage(gas, cached);
+  const original = await register();
+  assert.equal(original, 'matter-gas-daily-usage-123456789-sample');
+  const originalOutlet = platform.matterAccessories[0];
+  assert.equal(originalOutlet.displayName, 'Gas Used Today');
+  assert.equal(originalOutlet.clusters.electricalPowerMeasurement.activePower, 13173000);
+  platform.pendingMatterRegistrations.length = 0;
+  const electricity = { UUID: 'electricity', context: { fuel: 'electricity' } };
+  platform.matterAccessories.push(electricity);
+  gas.dynamicDailyName = true;
+  const dynamic = await register();
+  assert.notEqual(dynamic, original);
+  await platform.removeStaleGasAccessories();
+  assert.deepEqual(platform.pendingMatterUnregistrations.map(a => a.UUID), [original]);
+  cached.context.lastGasTotalConsumption = 14;
+  assert.equal(await register(), dynamic);
+  assert.equal(platform.matterAccessories.length, 2);
+  gas.dynamicDailyName = false;
+  assert.equal(await register(), original);
+  await platform.removeStaleGasAccessories();
+  assert.deepEqual(platform.pendingMatterUnregistrations.map(a => a.UUID), [original, dynamic]);
+  assert(platform.matterAccessories.includes(electricity));
+  assert(Buffer.byteLength(dailyGasLabel(1e20)) <= 32);
+});
+
+test('real Homebridge 2.5.1 offline endpoints handle read-only power and name-only daily gas', { timeout: 20000 }, async () => {
   // Test-only access to Homebridge internals; production uses only api.matter.
   const hb = path.dirname(require.resolve('homebridge'));
   const load = file => import(pathToFileURL(path.join(hb, file)).href);
@@ -91,11 +132,12 @@ test('real Homebridge 2.5.1 offline Matter endpoint rejects switching and clears
     };
     manager.keepKnownState(accessory.clusters, { onOff: { onOff: false }, electricalPowerMeasurement: { activePower: 2300000 } });
     assert.equal(accessory.clusters.electricalPowerMeasurement.activePower, 2300000);
-    await manager.registerAccessory('homebridge-octopus-energy-live', 'OctopusEnergyLive', accessory, {
+    const registration = {
       config: {}, accessories, behaviorRegistry: new BehaviorRegistry(accessories), registryManager: new RegistryManager(),
       accessoryCache: null, getServerNode: () => node, getAggregator: () => aggregator,
       getIsRunning: () => false, getMonitoringEnabled: () => false, isCommissioned: () => false,
-    });
+    };
+    await manager.registerAccessory('homebridge-octopus-energy-live', 'OctopusEnergyLive', accessory, registration);
     const endpoint = accessories.get(accessory.UUID).endpoint;
     await resetMeterStartupState({ clusterNames,
       updateAccessoryState: (...args) => stateManager.updateAccessoryState(...args),
@@ -109,6 +151,36 @@ test('real Homebridge 2.5.1 offline Matter endpoint rejects switching and clears
     }
     await endpoint.act(agent => agent.onOff.on());
     assert.equal(endpoint.state.onOff.onOff, true);
+
+    const writes = [];
+    const platform = gasPlatform({ deviceTypes, status: MatterStatus, clusterNames,
+      updateAccessoryState: async (...args) => {
+        writes.push(args);
+        await stateManager.updateAccessoryState(...args);
+      },
+    });
+    const meter = { ...platform.config.gas, dynamicDailyName: true, unit: 'm³' };
+    const dailyMatterUuid = await platform.registerMatterDailyGasUsage(meter,
+      { context: { lastGasValuesAreKWh: true, lastGasTotalConsumption: 13.173 } });
+    await manager.registerAccessory('homebridge-octopus-energy-live', 'OctopusEnergyLive',
+      platform.pendingMatterRegistrations[0], registration);
+    const daily = accessories.get(dailyMatterUuid).endpoint;
+    const label = () => daily.state.bridgedDeviceBasicInformation.nodeLabel;
+    assert.equal(label(), 'Gas Today 13.17 kWh');
+    const gas = Object.assign(Object.create(OctopusGasMeterAccessory.prototype), {
+      platform, meter, dailyMatterUuid, lastValuesAreKWh: true, lastTotalConsumption: 14.256,
+    });
+    await gas.updateMatter();
+    assert.equal(label(), 'Gas Today 14.26 kWh');
+    await gas.updateMatter();
+    assert.equal(writes.length, 1);
+    gas.lastTotalConsumption = 0;
+    await gas.updateMatter();
+    assert.equal(label(), 'Gas Today 0.00 kWh');
+    assert.equal(daily.state.electricalPowerMeasurement, undefined);
+    assert.equal(daily.state.electricalEnergyMeasurement, undefined);
+    assert(writes.every(([id, cluster]) => id === dailyMatterUuid && cluster === 'bridgedDeviceBasicInformation'));
+    assert.equal(Number(endpoint.state.electricalEnergyMeasurement.cumulativeEnergyImported.energy), 9000000);
   } finally {
     if (node) await node.close();
     await fs.rm(storage, { recursive: true, force: true });

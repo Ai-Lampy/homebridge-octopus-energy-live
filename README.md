@@ -118,7 +118,7 @@ Upgrading keeps both tiles if you enabled both. To remove the extra socket that 
 - **Show Gas Meter outlet** exposes cumulative energy on a Matter outlet, not a native gas meter.
 - **Add daily energy to the Gas Meter outlet** adds periodic energy to that outlet. Apple Home may not show it. Changing this option can replace the original outlet.
 
-On stable v0.6.2, the same controls are under **Gas → Apple Home and Matter (Experimental)**. Keep **Separate Gas Used Today Accessory (Beta)** enabled for the daily tile.
+Upgrading from v0.6.2? **Separate Gas Used Today Accessory (Beta)** is now **Show Gas Used Today in Apple Home**. Your selection carries over automatically.
 
 > **Important:** If you use the separate daily outlet, **1.62 kWh used today appears as 1.62 kW**. This is a display workaround, not a live power measurement. Apple Home may count it towards electrical power totals. Leave it off if you rely on those totals.
 

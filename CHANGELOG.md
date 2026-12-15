@@ -6,6 +6,16 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.3] - 2026-12-15
+
+### Changed
+
+- Find **Show Gas Used Today in Apple Home** directly on the Gas tab. The original Gas Meter outlet and its daily energy setting are now under Advanced.
+- Your settings and accessory IDs stay the same. To keep just the daily gas tile, leave Gas Used Today enabled, turn off both Advanced gas outlet options, save and restart the child bridge.
+- Gas Used Today displays daily kWh in Apple Home's kW field. This is not live power and may affect electricity totals.
+
+The plugin code and configuration schema are unchanged from v0.6.3-beta.1.
+
 ## [0.6.3-beta.1] - 2026-12-14
 
 ### Changed

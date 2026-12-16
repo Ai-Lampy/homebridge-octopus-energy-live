@@ -115,13 +115,7 @@
           "exposeDailyUsageAccessory": {
             "type": "boolean",
             "title": "Show Gas Used Today in Apple Home",
-            "description": "Shows gas used since UK midnight. By default, Apple Home displays 1.62 kWh as 1.62 kW, which can inflate electricity totals. No other gas outlet is needed.",
-            "default": false
-          },
-          "dynamicDailyName": {
-            "type": "boolean",
-            "title": "Show kWh in the accessory name (experimental)",
-            "description": "Requires Gas Used Today. Uses a name like Gas 13.17 kWh instead of reporting electrical power or energy. Apple Home may cache the name. Switching modes replaces the daily tile and may affect room settings and automations.",
+            "description": "Shows gas used since UK midnight on a Matter outlet. No other gas outlet is needed. Apple Home displays 1.62 kWh as 1.62 kW. This is not live power and may inflate electricity totals.",
             "default": false
           },
           "pollMinutes": {
@@ -239,8 +233,7 @@
               "type": "fieldset",
               "title": "Apple Home",
               "items": [
-                "gas.exposeDailyUsageAccessory",
-                "gas.dynamicDailyName"
+                "gas.exposeDailyUsageAccessory"
               ]
             },
             {

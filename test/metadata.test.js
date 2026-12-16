@@ -41,7 +41,7 @@ test('declares Homebridge only as a development dependency', () => {
 });
 
 test('keeps release and lockfile metadata aligned', () => {
-  assert.equal(packageJson.version, '0.6.4-beta.3');
+  assert.equal(packageJson.version, '0.6.4-beta.4');
   assert.equal(packageLock.version, packageJson.version);
   assert.equal(packageLock.packages[''].version, packageJson.version);
   assert.equal(packageLock.packages[''].engines.node, packageJson.engines.node);
@@ -148,7 +148,6 @@ test('organises settings into account, electricity, and gas tabs without changin
     'gas.meterSerial',
     'gas.unit',
     'gas.exposeDailyUsageAccessory',
-    'gas.dynamicDailyName',
     'gas.pollMinutes',
     'gas.useLiveTelemetry',
     'gas.homeMiniDeviceId',
@@ -157,7 +156,7 @@ test('organises settings into account, electricity, and gas tabs without changin
   ]);
   const groups = tabs.find(tab => tab.title === 'Gas').items;
   const daily = groups.find(group => group.title === 'Apple Home');
-  assert.deepEqual(daily.items, ['gas.exposeDailyUsageAccessory', 'gas.dynamicDailyName']);
+  assert.deepEqual(daily.items, ['gas.exposeDailyUsageAccessory']);
   assert.notEqual(daily.expandable, true);
   const advanced = groups.find(group => group.title.startsWith('Advanced:'));
   assert.equal(advanced.expandable, true);
@@ -209,10 +208,6 @@ test('binds the tabbed UI to existing configuration paths without migration', ()
   const layoutKeys = tabs.flatMap((tab) => collectLayoutKeys(tab.items));
 
   for (const key of layoutKeys) {
-    if (key === 'gas.dynamicDailyName') {
-      assert.equal(schema.schema.properties.gas.properties.dynamicDailyName.default, false);
-      continue;
-    }
     if (key === 'showTariffInformation') {
       assert.equal(schema.schema.properties.showTariffInformation.default, false);
       continue;
@@ -235,14 +230,14 @@ test('registers electricity as an outlet and makes the gas workaround opt-in', (
   assert(platformSource.includes('matter-outlet-gas-'));
   assert(platformSource.includes('periodicEnergyImported'));
   assert(platformSource.includes('matter-gas-daily-usage-'));
-  assert(platformSource.includes("dailyGasLabel(todayKWh) : 'Gas Used Today'"));
+  assert(platformSource.includes("const displayName = 'Gas Used Today'"));
   assert(platformSource.includes('wattsToMatterMilliwatts(todayKWh * 1000)'));
   assert(platformSource.includes('electricalPowerMeasurement: { activePower: null }'));
   assert(platformSource.includes("includesLivePower ? 'telemetry-' : ''"));
   assert(platformSource.includes('matter-outlet-${side}-'));
   assert(platformSource.includes('this.pendingMatterRegistrations'));
   assert(platformSource.includes('const accessories = [...this.pendingMatterRegistrations]'));
-  assert(platformSource.includes('matter.updatePlatformAccessories([accessory])'));
+  assert(!platformSource.includes('matter.updatePlatformAccessories'));
   assert(platformSource.includes('On/Off Plug-in Unit (0x010A) + Electrical Sensor (0x0510)'));
   assert(platformSource.includes('PowerTopology (0x009C, TreeTopology)'));
 });

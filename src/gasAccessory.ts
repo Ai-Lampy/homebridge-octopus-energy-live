@@ -7,7 +7,7 @@ import {
   buildMatterDailyEnergyMeasurement,
   wattsToMatterMilliwatts,
 } from './energy';
-import { GasConsumptionUnit, dailyGasLabel, gasConsumptionToKWh, gasPollIntervalMs, nextGasMidnight, rollGasDay } from './gas';
+import { GasConsumptionUnit, gasConsumptionToKWh, gasPollIntervalMs, nextGasMidnight, rollGasDay } from './gas';
 import { ukDayStart } from './octopusUrls';
 
 export interface GasMeterConfig {
@@ -18,7 +18,6 @@ export interface GasMeterConfig {
   pollMinutes?: number;
   exposeDailyUsageToMatter?: boolean;
   exposeDailyUsageAccessory?: boolean;
-  dynamicDailyName?: boolean;
   useLiveTelemetry?: boolean;
   homeMiniDeviceId?: string;
 }
@@ -228,7 +227,7 @@ export class OctopusGasMeterAccessory {
           this.matterCumulativeKWh.toFixed(3)
         } kWh tracked cumulatively`,
       );
-      if (this.dailyMatterUuid && !this.meter.dynamicDailyName && !this.matterUpdateFailed) {
+      if (this.dailyMatterUuid && !this.matterUpdateFailed) {
         this.platform.log.info(`Gas Used Today published to Matter: ${todayKWh.toFixed(3)} kWh.`);
       }
     } catch (error) {
@@ -319,10 +318,6 @@ export class OctopusGasMeterAccessory {
       const todayKWh = this.lastValuesAreKWh
         ? this.lastTotalConsumption
         : gasConsumptionToKWh(this.lastTotalConsumption, this.meter.unit);
-      if (this.meter.dynamicDailyName) {
-        await this.platform.syncDailyGasName(this.dailyMatterUuid, dailyGasLabel(todayKWh));
-        return;
-      }
       await matter.updateAccessoryState(
         this.dailyMatterUuid,
         matter.clusterNames.ElectricalPowerMeasurement,

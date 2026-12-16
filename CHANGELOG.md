@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4-beta.4] - 2026-12-16
+
+### Changed
+
+- Removed experimental gas naming because Apple Home could keep showing yesterday's reading.
+- If you enabled dynamic names in beta.2 or beta.3, the original **Gas Used Today** outlet replaces the experimental tile. Check its room, scenes and automations. Apple Home may include the displayed value in electricity totals. Turn off **Show Gas Used Today in Apple Home** if you rely on those totals.
+- Kept beta.1's gas reading checks, UK midnight reset, polling limits and Octopus API safeguards. No settings changes are needed for v0.6.3 users.
+
 ## [0.6.4-beta.3] - 2026-12-16
 
 ### Fixed

@@ -36,7 +36,6 @@ export class OctopusGasMeterAccessory {
   private liveTelemetryFailed = false;
   private refreshInProgress = false;
   private matterUpdateFailed = false;
-  private lastDailyLabel?: string;
 
   constructor(
     private readonly platform: OctopusEnergyLivePlatform,
@@ -321,16 +320,7 @@ export class OctopusGasMeterAccessory {
         ? this.lastTotalConsumption
         : gasConsumptionToKWh(this.lastTotalConsumption, this.meter.unit);
       if (this.meter.dynamicDailyName) {
-        const nodeLabel = dailyGasLabel(todayKWh);
-        if (nodeLabel !== this.lastDailyLabel) {
-          await matter.updateAccessoryState(
-            this.dailyMatterUuid,
-            matter.clusterNames.BridgedDeviceBasicInformation ?? 'bridgedDeviceBasicInformation',
-            { nodeLabel },
-          );
-          this.lastDailyLabel = nodeLabel;
-          this.platform.log.info(`Gas Used Today Matter name submitted: ${nodeLabel}`);
-        }
+        await this.platform.syncDailyGasName(this.dailyMatterUuid, dailyGasLabel(todayKWh));
         return;
       }
       await matter.updateAccessoryState(

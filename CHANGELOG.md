@@ -6,6 +6,14 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4-beta.3] - 2026-12-16
+
+### Fixed
+
+- Experimental gas names now update both the registered Homebridge name and the Matter label at startup, on reading changes and at UK midnight.
+- Shortened names to **Gas 13.17 kWh**. The plugin checks the Matter label and retries once if needed. Apple Home may still retain a previous name.
+- Existing beta.2 users can leave the option enabled. The default power display is unchanged.
+
 ## [0.6.4-beta.2] - 2026-12-15
 
 ### Added

@@ -125,9 +125,11 @@ Upgrading from v0.6.2? **Separate Gas Used Today Accessory (Beta)** is now **Sho
 
 **Default display:** The daily outlet shows **1.62 kWh used today as 1.62 kW**. This is not live power. Apple Home may add it to electricity totals. Upgrading does not change this mode.
 
-**Experimental name display:** In **Gas → Apple Home**, keep **Show Gas Used Today in Apple Home** on and enable **Show kWh in the accessory name (experimental)** (`gas.dynamicDailyName`). Save and restart the child bridge. The plugin sends a Matter name such as **Gas Today 13.17 kWh** on this read-only outlet, with no electrical power or energy measurements. Leave the separate Advanced gas outlet off if you do not want gas measurements reported as electricity.
+**Experimental name display:** In **Gas → Apple Home**, keep **Show Gas Used Today in Apple Home** on and enable **Show kWh in the accessory name (experimental)** (`gas.dynamicDailyName`). Save and restart the child bridge. The plugin sends a Matter name such as **Gas 13.17 kWh** on this read-only outlet, with no electrical power or energy measurements. Leave the separate Advanced gas outlet off if you do not want gas measurements reported as electricity.
 
-Switching modes replaces only the daily outlet. Check its room, scenes and automations afterwards. Do not give the experimental tile a custom name. Apple Home may retain its initial name even after the Matter label changes. Compare the tile with the **Gas Used Today Matter name submitted** log after a change in consumption and after UK midnight. If the name stays stale, turn the experimental option off and restart to restore the default display.
+Switching modes replaces only the daily outlet. Check its room, scenes and automations afterwards. If upgrading from beta.2, leave the option enabled. Avoid setting a custom name in Apple Home.
+
+The plugin updates the registered name and Matter label on startup, when the displayed value changes and at UK midnight. It checks the label and retries once on failure. Compare **Matter label verified** in the log with **Node Label** and **Name** in Homebridge and the tile in Apple Home. Apple Home may cache a previous name even when both Homebridge fields match. Switching back to the default display can affect electricity totals.
 
 For the actual daily kWh value in a compatible third-party HomeKit app, enable **HAP** on the child bridge, save, restart and pair the HomeKit bridge separately. Apple Home normally hides the custom **Gas Consumption Today** characteristic.
 

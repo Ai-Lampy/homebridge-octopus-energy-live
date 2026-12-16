@@ -63,7 +63,7 @@ test('all three meter profiles use read-only handlers and reset only after regis
 function gasPlatform(matter) {
   return Object.assign(Object.create(OctopusEnergyLivePlatform.prototype), {
     api: { matter, isMatterEnabled: () => true, hap: { uuid: { generate: value => value } } },
-    log: { info() {}, debug() {} }, accessories: [], matterAccessories: [],
+    log: { info() {}, debug() {}, warn() {} }, accessories: [], matterAccessories: [],
     pendingMatterRegistrations: [], pendingMatterUnregistrations: [],
     config: { gas: { mprn: '123456789', meterSerial: 'sample', exposeDailyUsageAccessory: true } },
   });
@@ -98,12 +98,30 @@ test('daily name mode is opt-in, reversible and replaces only the daily gas endp
   assert(Buffer.byteLength(dailyGasLabel(1e20)) <= 32);
 });
 
+test('startup retries a stale daily label and skips duplicate verified updates', async () => {
+  let reads = 0;
+  const names = [];
+  const platform = gasPlatform({ deviceTypes: { OnOffOutlet: 'outlet' }, clusterNames,
+    registerPlatformAccessories: async () => {},
+    updatePlatformAccessories: async ([item]) => names.push(item.displayName),
+    updateAccessoryState: async () => {},
+    getAccessoryState: () => ({ nodeLabel: ++reads === 1 ? 'old' : 'Gas 14.24 kWh' }),
+  });
+  const id = await platform.registerMatterDailyGasUsage({ ...platform.config.gas, dynamicDailyName: true },
+    { context: { lastGasValuesAreKWh: true, lastGasTotalConsumption: 14.239 } });
+  await platform.flushMatterAccessoryChanges();
+  assert.equal(reads, 2);
+  await platform.syncDailyGasName(id, 'Gas 14.24 kWh');
+  assert.deepEqual(names, ['Gas 14.24 kWh', 'Gas 14.24 kWh']);
+});
+
 test('real Homebridge 2.5.1 offline endpoints handle read-only power and name-only daily gas', { timeout: 20000 }, async () => {
   // Test-only access to Homebridge internals; production uses only api.matter.
   const hb = path.dirname(require.resolve('homebridge'));
   const load = file => import(pathToFileURL(path.join(hb, file)).href);
   const { AccessoryManager } = await load('matter/server/AccessoryManager.js');
   const { StateManager } = await load('matter/server/StateManager.js');
+  const { MatterServer } = await load('matter/server.js');
   const { BehaviorRegistry, RegistryManager } = await load('matter/behaviors/index.js');
   const { MatterStatus } = await load('matter/errors.js');
   const { deviceTypes } = await load('matter/types.js');
@@ -153,7 +171,12 @@ test('real Homebridge 2.5.1 offline endpoints handle read-only power and name-on
     assert.equal(endpoint.state.onOff.onOff, true);
 
     const writes = [];
+    const savedNames = [];
+    const server = { accessories, accessoryManager: manager, config: {},
+      accessoryCache: { requestSave: map => savedNames.push(map.get(dailyMatterUuid).displayName) } };
     const platform = gasPlatform({ deviceTypes, status: MatterStatus, clusterNames,
+      updatePlatformAccessories: items => MatterServer.prototype.updatePlatformAccessories.call(server, items),
+      getAccessoryState: (...args) => stateManager.getAccessoryState(...args),
       updateAccessoryState: async (...args) => {
         writes.push(args);
         await stateManager.updateAccessoryState(...args);
@@ -166,17 +189,19 @@ test('real Homebridge 2.5.1 offline endpoints handle read-only power and name-on
       platform.pendingMatterRegistrations[0], registration);
     const daily = accessories.get(dailyMatterUuid).endpoint;
     const label = () => daily.state.bridgedDeviceBasicInformation.nodeLabel;
-    assert.equal(label(), 'Gas Today 13.17 kWh');
+    assert.equal(label(), 'Gas 13.17 kWh');
     const gas = Object.assign(Object.create(OctopusGasMeterAccessory.prototype), {
       platform, meter, dailyMatterUuid, lastValuesAreKWh: true, lastTotalConsumption: 14.256,
     });
     await gas.updateMatter();
-    assert.equal(label(), 'Gas Today 14.26 kWh');
+    assert.equal(label(), 'Gas 14.26 kWh');
     await gas.updateMatter();
     assert.equal(writes.length, 1);
     gas.lastTotalConsumption = 0;
     await gas.updateMatter();
-    assert.equal(label(), 'Gas Today 0.00 kWh');
+    assert.equal(label(), 'Gas 0.00 kWh');
+    assert.equal(accessories.get(dailyMatterUuid).displayName, label());
+    assert.deepEqual(savedNames, ['Gas 14.26 kWh', 'Gas 0.00 kWh']);
     assert.equal(daily.state.electricalPowerMeasurement, undefined);
     assert.equal(daily.state.electricalEnergyMeasurement, undefined);
     assert(writes.every(([id, cluster]) => id === dailyMatterUuid && cluster === 'bridgedDeviceBasicInformation'));

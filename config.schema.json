@@ -121,7 +121,7 @@
           "dynamicDailyName": {
             "type": "boolean",
             "title": "Show kWh in the accessory name (experimental)",
-            "description": "Requires Gas Used Today. Uses a name like Gas Today 13.17 kWh instead of reporting electrical power or energy. Apple Home may cache the name. Switching modes replaces the daily tile and may affect room settings and automations.",
+            "description": "Requires Gas Used Today. Uses a name like Gas 13.17 kWh instead of reporting electrical power or energy. Apple Home may cache the name. Switching modes replaces the daily tile and may affect room settings and automations.",
             "default": false
           },
           "pollMinutes": {

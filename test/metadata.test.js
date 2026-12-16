@@ -41,7 +41,7 @@ test('declares Homebridge only as a development dependency', () => {
 });
 
 test('keeps release and lockfile metadata aligned', () => {
-  assert.equal(packageJson.version, '0.6.4-beta.2');
+  assert.equal(packageJson.version, '0.6.4-beta.3');
   assert.equal(packageLock.version, packageJson.version);
   assert.equal(packageLock.packages[''].version, packageJson.version);
   assert.equal(packageLock.packages[''].engines.node, packageJson.engines.node);
@@ -242,7 +242,7 @@ test('registers electricity as an outlet and makes the gas workaround opt-in', (
   assert(platformSource.includes('matter-outlet-${side}-'));
   assert(platformSource.includes('this.pendingMatterRegistrations'));
   assert(platformSource.includes('const accessories = [...this.pendingMatterRegistrations]'));
-  assert(!platformSource.includes('matter.updatePlatformAccessories'));
+  assert(platformSource.includes('matter.updatePlatformAccessories([accessory])'));
   assert(platformSource.includes('On/Off Plug-in Unit (0x010A) + Electrical Sensor (0x0510)'));
   assert(platformSource.includes('PowerTopology (0x009C, TreeTopology)'));
 });

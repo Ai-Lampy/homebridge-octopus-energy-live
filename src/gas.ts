@@ -23,9 +23,9 @@ export const MAXIMUM_GAS_POLL_MINUTES = 30;
 export const GAS_TELEMETRY_POLL_MINUTES = 30;
 
 export function dailyGasLabel(kWh: number): string {
-  const label = `Gas Today ${kWh.toFixed(2)} kWh`;
+  const label = `Gas ${kWh.toFixed(2)} kWh`;
   // Matter nodeLabel is limited to 32 UTF-8 bytes. These labels are ASCII.
-  return Number.isFinite(kWh) && kWh >= 0 && label.length <= 32 ? label : 'Gas Today unavailable';
+  return Number.isFinite(kWh) && kWh >= 0 && label.length <= 32 ? label : 'Gas unavailable';
 }
 
 export function nextGasMidnight(now: Date): Date {

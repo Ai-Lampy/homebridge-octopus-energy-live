@@ -67,6 +67,7 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
 
   private readonly accessories: PlatformAccessory[] = [];
   private readonly matterAccessories: MatterAccessory[] = [];
+  private verifiedGasName?: string;
   private readonly pendingMatterRegistrations: MatterAccessory[] = [];
   private readonly pendingMatterUnregistrations: MatterAccessory[] = [];
   private readonly managed: PollingAccessory[] = [];
@@ -534,6 +535,43 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
     return uuid;
   }
 
+  public async syncDailyGasName(uuid: string, nodeLabel: string): Promise<void> {
+    const matter = this.api.matter;
+    const accessory = this.matterAccessories.find(item => item.UUID === uuid && item.context.profile === 'daily-name');
+    if (!matter || !accessory) throw new Error('Daily gas Matter outlet is not registered');
+    const cluster = matter.clusterNames.BridgedDeviceBasicInformation ?? 'bridgedDeviceBasicInformation';
+    if (this.verifiedGasName === nodeLabel && accessory.displayName === nodeLabel) return;
+    this.verifiedGasName = undefined;
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      try {
+        // Homebridge stores displayName separately from the endpoint's NodeLabel.
+        accessory.displayName = nodeLabel;
+        if (typeof matter.updatePlatformAccessories === 'function') {
+          await matter.updatePlatformAccessories([accessory]);
+        } else {
+          this.log.warn('Matter accessory name persistence is unavailable on this Homebridge version.');
+        }
+        await matter.updateAccessoryState(uuid, cluster, { nodeLabel });
+        if (typeof matter.getAccessoryState !== 'function') {
+          this.log.warn(`Gas name submitted: ${nodeLabel}; Matter readback unavailable.`);
+          return;
+        }
+        const state = await matter.getAccessoryState(uuid, cluster);
+        const actual = state?.nodeLabel;
+        if (actual !== nodeLabel) {
+          throw new Error(`Gas name requested: ${nodeLabel}; Matter returned: ${actual ?? 'unavailable'}`);
+        }
+        this.verifiedGasName = nodeLabel;
+        this.log.info(`Gas name requested: ${nodeLabel}; Matter label verified: ${actual}`);
+        return;
+      } catch (error) {
+        if (attempt === 2) throw error;
+        this.log.warn(`Gas name update failed; retrying once: ${error instanceof Error ? error.message : String(error)}`);
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+    }
+  }
+
   private dailyGasMatterUuid(mprn: string, meterSerial: string, dynamic: boolean): string {
     // Do not restore the old outlet's cached electrical clusters on a name-only endpoint.
     const prefix = dynamic ? 'matter-gas-daily-name-' : 'matter-gas-daily-usage-';
@@ -761,6 +799,14 @@ export class OctopusEnergyLivePlatform implements DynamicPlatformPlugin {
           this.log.warn(`Could not reset startup ${cluster} state for meter ${uuid}; check the Matter server logs.`);
         });
         this.log.info(`Submitted ${accessories.length} Matter accessory endpoint(s) for registration.`);
+        for (const accessory of accessories) {
+          if (accessory.context.profile !== 'daily-name') continue;
+          try {
+            await this.syncDailyGasName(accessory.UUID, accessory.displayName);
+          } catch (error) {
+            this.log.warn(`Gas name not verified at startup; polling will retry: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
       }
     } finally {
       this.pendingMatterUnregistrations.length = 0;

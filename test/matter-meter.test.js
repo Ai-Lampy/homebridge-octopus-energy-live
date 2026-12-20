@@ -130,6 +130,11 @@ test('real Homebridge 2.5.1 offline Matter endpoint rejects switching and clears
     assert.equal(endpoint.state.electricalPowerMeasurement.activePower, null);
     assert.equal(endpoint.state.onOff.onOff, true);
     assert.equal(Number(endpoint.state.electricalEnergyMeasurement.cumulativeEnergyImported.energy), 9000000);
+    const { verifyMeasurement } = require('../dist/matterMeter');
+    assert(await verifyMeasurement(stateManager, accessory.UUID, 'electricalPowerMeasurement', 'activePower', null));
+    assert(await verifyMeasurement(stateManager, accessory.UUID, 'electricalEnergyMeasurement', 'cumulativeEnergyImported', 9000000));
+    await stateManager.updateAccessoryState(accessory.UUID, 'electricalPowerMeasurement', { activePower: 8662000 });
+    assert(await verifyMeasurement(stateManager, accessory.UUID, 'electricalPowerMeasurement', 'activePower', 8662000));
     for (const command of ['off', 'toggle']) {
       await assert.rejects(endpoint.act(agent => agent.onOff[command]()), /read-only energy meter/);
       assert.equal(endpoint.state.onOff.onOff, true);

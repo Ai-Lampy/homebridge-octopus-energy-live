@@ -13,6 +13,24 @@ export function readOnlyMeterHandlers(status?: { InvalidAction?: new (message?: 
   };
 }
 
+interface MeasurementReader {
+  getAccessoryState?(uuid: string, cluster: string): Promise<Record<string, unknown> | undefined>;
+}
+
+// Only verify Homebridge's local endpoint. This cannot confirm controller delivery.
+export async function verifyMeasurement(
+  matter: MeasurementReader, uuid: string, cluster: string, field: string, expected: number | null,
+): Promise<boolean> {
+  if (typeof matter.getAccessoryState !== 'function') return false;
+  const state = await matter.getAccessoryState(uuid, cluster);
+  const attribute = state?.[field];
+  const value = field === 'activePower' ? attribute : (attribute as { energy?: unknown } | undefined)?.energy;
+  if (value !== expected && !(typeof value === 'bigint' && Number(value) === expected)) {
+    throw new Error(`Matter readback mismatch for ${field}: expected ${expected}, received ${String(value)}`);
+  }
+  return true;
+}
+
 interface StartupMeter {
   UUID: string;
   context?: { powerDisplayProxy?: boolean };

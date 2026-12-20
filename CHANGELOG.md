@@ -6,6 +6,17 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.5-beta.1] - 2026-12-20
+
+### Changed
+
+- Check Matter power and energy readings against Homebridge where supported. This checks the bridge, not the Apple Home display.
+- Update Gas Meter and Gas Used Today independently. A failed outlet retries on the next poll without stopping the other outlet or HAP.
+- Added a guided recovery checklist in settings for a Gas Used Today tile showing only On. No accessory is removed automatically by the checklist.
+- Respect Octopus Retry-After responses and pause requests after server errors. Keep REST available during GraphQL throttling.
+- Move repeated unchanged gas summaries and repeated electricity fallback warnings to debug logging.
+- Check half-hour readings for gaps, duplicates and inconsistent totals. Preserve live electricity watts when daily consumption is unavailable.
+
 ## [0.6.4] - 2026-12-20
 
 ### Fixed

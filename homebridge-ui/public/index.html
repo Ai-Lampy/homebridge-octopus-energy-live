@@ -22,5 +22,15 @@
   </div>
   <small>Tests use the selected settings, including unsaved edits. Reading status comes from the running plugin. Tariffs require opt-in and an account number.</small>
   <div id="results" role="status" aria-live="polite"></div>
+  <details class="mt-2">
+    <summary>Gas troubleshooting: Gas Used Today shows only On</summary>
+    <p>Check Active Power in Homebridge → Accessories → Gas Used Today. If it is zero, check the latest reading first. If it is positive, note the tile’s room, scenes and automations.</p>
+    <ol>
+      <li>Under Gas → Apple Home, turn off Show Gas Used Today in Apple Home. Save and restart the Octopus child bridge.</li>
+      <li>Wait for the tile to disappear from Apple Home.</li>
+      <li>Turn the same option back on, save and restart the child bridge again.</li>
+      <li>Check the reading, room, scenes and automations. You don’t need to clear the cache or remove the bridge.</li>
+    </ol>
+  </details>
 </div>
 <script src="ui.js"></script>

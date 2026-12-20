@@ -6,6 +6,19 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.4] - 2026-12-20
+
+### Fixed
+
+- Reset daily gas usage at UK midnight, reject invalid or stale gas readings and preserve the cumulative register during a daily reset.
+- Keep electricity polling within the telemetry budget. A 30-second setting now runs every 35 seconds, or every 60 seconds with Home Mini gas telemetry.
+- Limit response sizes and apply timeouts while reading Octopus responses.
+
+### Upgrade notes
+
+- Node.js 22 users need 22.12 or newer. Node.js 24 and 26 remain supported.
+- No settings changes are needed from v0.6.3. This release retains beta.4's original Gas Used Today display. If a tile shows only On despite a positive reading, see the README recovery steps.
+
 ## [0.6.4-beta.4] - 2026-12-16
 
 ### Changed

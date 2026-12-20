@@ -140,11 +140,26 @@ Connection and tariff checks each have a 60-second cooldown within the settings 
 
 | Symptom | What to check |
 | --- | --- |
-| The outlet shows On but no watts | Check **Refresh reading status**. If it shows delayed REST data, verify Home Mini access and remove any incorrect device ID override. |
+| Electricity Meter shows On but no watts | Check **Refresh reading status**. If it shows delayed REST data, verify Home Mini access and remove any incorrect device ID override. |
+| Gas Used Today shows On but no reading | If Homebridge shows a non-zero reading, [recreate the daily gas accessory](#recreate-the-daily-gas-accessory). |
 | Gas usage differs from the Octopus app | Compare the same UK day and latest available interval. SMETS2 readings normally arrive in m³, SMETS1 in kWh. The plugin uses 39.2 MJ/m³ for conversion; billed values can vary. |
 | A meter is missing from Apple Home | Check Matter is enabled on the correct bridge, then check the bridge's accessories in Apple Home. New outlets share the existing bridge pairing. |
 | Matter discovery is unreliable | If your network supports IPv6, try **Disable IPv4 (Matter)** in the child-bridge settings and restart. Revert the setting if discovery gets worse. |
 | No runtime status appears | Save, restart the plugin's bridge and wait for the first poll. Check the Homebridge logs for discovery or authentication errors. |
+
+### Recreate the daily gas accessory
+
+If Apple Home shows only **On**, check **Gas Used Today → Service Information → Electrical Power Measurement → Active Power** in Homebridge. If the value is zero, check today's gas usage and the latest reading time first.
+
+If **Active Power** is above zero, try these steps without clearing the cache or removing the bridge from Apple Home. Note the tile's room, scenes and automations before you start.
+
+1. Open the Octopus Energy Live plugin settings in Homebridge and go to **Gas → Apple Home**.
+2. Turn off **Show Gas Used Today in Apple Home**, save and restart the Octopus child bridge.
+3. Wait until **Gas Used Today** disappears from Apple Home.
+4. Turn the same setting back on, save and restart the child bridge again.
+5. When the tile returns, check the reading and restore its room, scenes or automations if needed.
+
+Apple Home displays the daily total as power: **8.66 kWh** of gas appears as **8.66 kW**, not live gas demand.
 
 ## Support and donations
 

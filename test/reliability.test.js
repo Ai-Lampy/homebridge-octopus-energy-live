@@ -7,6 +7,88 @@ const { electricityPollSeconds, TELEMETRY_LIMIT } = require('../dist/telemetry')
 const { parseGasTelemetry, nextGasMidnight, rollGasDay } = require('../dist/gas');
 const { OctopusGasMeterAccessory } = require('../dist/gasAccessory');
 const { ukDayStart } = require('../dist/octopusUrls');
+const { dailyConsumption } = require('../dist/octopusApi');
+const { verifyMeasurement } = require('../dist/matterMeter');
+const { OctopusMeterAccessory } = require('../dist/accessory');
+
+test('live watts survive incomplete REST totals without repeated warnings', async () => {
+  const warnings = [];
+  const meter = Object.assign(Object.create(OctopusMeterAccessory.prototype), {
+    homeMiniDeviceId: 'test', meter: { side: 'import' }, lastTotalKWh: 2.3,
+    platform: { log: { warn: m => warnings.push(m), info() {} } },
+    client: {
+      fetchLiveTelemetry: async () => ({ demandWatts: 254, readAt: new Date().toISOString() }),
+      fetchIntervalReading: async () => { throw new Error('incomplete'); },
+    },
+  });
+  assert.equal((await meter.fetchReading()).watts, 254);
+  assert.equal((await meter.fetchReading()).totalKWh, 2.3);
+  assert.equal(warnings.length, 1);
+  meter.client.fetchIntervalReading = async () => ({ totalKWh: 3.2 });
+  assert.equal((await meter.fetchReading()).totalKWh, 3.2);
+  assert.equal(meter.dailyTotalFailed, false);
+});
+
+function rows(start, count) {
+  const iso = i => new Date(Date.parse(start) + i * 1800000).toISOString();
+  return Array.from({ length: count }, (_, i) => ({
+    interval_start: iso(i), interval_end: iso(i + 1), consumption: 0.5,
+  }));
+}
+
+test('daily intervals tolerate delayed publication and both UK clock changes', () => {
+  for (const [start, count] of [['2026-03-29T00:00Z', 45], ['2026-10-24T23:00Z', 49]]) {
+    const results = rows(start, count);
+    const at = new Date(Date.parse(results.at(-1).interval_end) + 1200000);
+    assert.equal(dailyConsumption({ results }, results.at(-1), at).total, count / 2);
+  }
+});
+
+test('partial, malformed and inconsistent intervals cannot produce a daily total', () => {
+  const [a,b,c] = rows('2026-12-17T00:00Z', 3);
+  const at = new Date('2026-12-17T03:00Z');
+  for (const results of [[], [a,b], [a,c], [a,a,b,c], [a,b,{...c,consumption:1}],
+    [{...a,consumption:null},b,c], [{...a,consumption:-1},b,c], [{...a,interval_end:'invalid'},b,c]]) {
+    assert.throws(() => dailyConsumption({ results }, c, at));
+  }
+  assert.throws(() => dailyConsumption({ results:[a,b,c], next:'another page' }, c, at));
+});
+
+test('Matter absence, mismatch, null power and bigint values are distinct', async () => {
+  assert.equal(await verifyMeasurement({}, 'daily', 'power', 'activePower', 0), false);
+  const api = { getAccessoryState: async () => ({ activePower: null, periodicEnergyImported: { energy: 8662000n } }) };
+  await assert.rejects(verifyMeasurement(api, 'daily', 'power', 'activePower', 0), /mismatch/);
+  assert(await verifyMeasurement(api, 'daily', 'energy', 'periodicEnergyImported', 8662000));
+});
+
+test('a failed gas outlet does not block the other, and recovery is logged once', async () => {
+  const values = new Map(), info = [], warnings = [];
+  let broken = 'main';
+  const matter = {
+    clusterNames: { ElectricalPowerMeasurement: 'power', ElectricalEnergyMeasurement: 'energy' },
+    async updateAccessoryState(id, cluster, state) {
+      if (id === broken) throw new Error('offline');
+      values.set(id + cluster, state);
+    },
+    async getAccessoryState(id, cluster) { return values.get(id + cluster); },
+  };
+  const meter = Object.assign(Object.create(OctopusGasMeterAccessory.prototype), {
+    platform: { api: { matter }, log: { info: m => info.push(m), warn: m => warnings.push(m), debug() {} } },
+    meter: { name:'Gas Meter' }, matterUuid:'main', dailyMatterUuid:'daily', lastValuesAreKWh:true,
+    lastTotalConsumption:8.662, matterCumulativeKWh:13815.988,
+  });
+  assert.equal(await meter.updateMatter(), false);
+  assert.equal(await meter.updateMatter(), false);
+  assert.equal(values.get('dailypower').activePower, 8662000);
+  assert.equal(info.filter(m => m.includes('Matter verified')).length, 1);
+  assert.equal(warnings.length, 1);
+  broken = 'daily';
+  assert.equal(await meter.updateMatter(), false);
+  assert.equal(values.get('mainenergy').cumulativeEnergyImported.energy, 13815988000);
+  broken = undefined;
+  assert.equal(await meter.updateMatter(), true);
+  assert.equal(info.filter(m => m.includes('recovered')).length, 2);
+});
 
 test('electricity schedule stays within the rolling budget and respects slower settings', () => {
   for (const requested of [undefined, 30, 31, 35, 60, 300]) {
@@ -95,7 +177,8 @@ test('stale Home Mini gas falls back to REST without changing configuration', as
 
 test('Octopus transport bounds stalled and oversized bodies after headers', { timeout: 6000 }, async t => {
   const server = http.createServer((req, res) => {
-    if (req.url === '/limited') { res.writeHead(429); res.end('rate limited'); return; }
+    if (req.url === '/limited') { res.writeHead(429, { 'Retry-After': '120' }); res.end('rate limited'); return; }
+    if (req.url === '/busy') { res.writeHead(503); res.end(); return; }
     res.writeHead(200);
     res.write('{');
     if (req.url === '/large') res.end(' '.repeat(2 * 1024 * 1024));
@@ -105,7 +188,17 @@ test('Octopus transport bounds stalled and oversized bodies after headers', { ti
   await once(server, 'listening');
   const url = 'http://127.0.0.1:' + server.address().port;
   const client = new OctopusApiClient('fake', {});
-  assert.equal((await client.fetchWithTimeout(url + '/limited', {})).status, 429);
+  const limited = new OctopusApiClient('fake', {});
+  const busy = new OctopusApiClient('fake', {});
+  assert.equal((await busy.fetchWithTimeout(url + '/busy', {})).delay, 60000);
+  await assert.rejects(busy.fetchWithTimeout(url, {}), /cooldown/);
+  const response = await limited.fetchWithTimeout(url + '/limited', {});
+  assert.equal(response.status, 429);
+  assert.equal(response.delay, 120000);
+  await assert.rejects(limited.fetchWithTimeout(url, {}), /cooldown/);
+  assert.equal(limited.cooldowns.has('GraphQL'), false);
+  limited.cooldowns.set('REST', Date.now() - 1);
+  assert.equal((await limited.fetchWithTimeout(url + '/limited', {})).status, 429);
   await assert.rejects(client.fetchWithTimeout(url, {}, 200), /timed out/);
   await assert.rejects(client.fetchWithTimeout(url + '/large', {}, 3000), /size/i);
 });

@@ -19,6 +19,13 @@ import { isFreshTelemetry, normaliseDeviceId, OCTOPUS_API_BASE, TELEMETRY_LIMIT 
 const GRAPHQL_URL = `${OCTOPUS_API_BASE}/graphql/`;
 const OCTOPUS_REQUEST_TIMEOUT_MS = 20_000;
 
+function retryDelay(header: string | null, fallback: number): number {
+  const value = header?.trim();
+  if (!value) return fallback;
+  const delay = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
+  return Number.isFinite(delay) && delay > 0 ? delay : fallback;
+}
+
 interface ConsumptionRecord {
   consumption?: number;
   interval_start?: string;
@@ -29,6 +36,38 @@ interface ConsumptionRecord {
 
 interface ConsumptionResponse {
   results?: ConsumptionRecord[];
+  next?: string | null;
+}
+
+function interval(record: ConsumptionRecord, now: Date) {
+  const start = Date.parse(record?.interval_start ?? record?.period_start ?? '');
+  const end = Date.parse(record?.interval_end ?? record?.period_end ?? '');
+  const value = record?.consumption;
+  if (end - start !== 1_800_000 || end > now.getTime() + 60_000
+    || typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    throw new Error('Invalid half-hour consumption interval');
+  }
+  return { start, end, value };
+}
+
+/** Delayed data is normal. Gaps within the published range are not zero usage. */
+export function dailyConsumption(response: ConsumptionResponse, latest: ConsumptionRecord, now: Date) {
+  const last = interval(latest, now);
+  const midnight = ukDayStart(now).getTime();
+  if (!Array.isArray(response.results) || response.next) throw new Error('Incomplete daily consumption response');
+  let cursor = midnight;
+  let total = 0;
+  for (const record of response.results) {
+    const row = interval(record, now);
+    if (row.start !== cursor) throw new Error('Gap or duplicate in daily consumption intervals');
+    total += row.value;
+    cursor = row.end;
+  }
+  if (cursor !== Math.max(midnight, last.end) || !Number.isFinite(total)
+    || (cursor > midnight && response.results[response.results.length - 1].consumption !== last.value)) {
+    throw new Error('Latest interval and daily consumption disagree; waiting for next poll');
+  }
+  return { total, periodEnd: new Date(last.end), value: last.value };
 }
 
 interface GraphQLResponse<T> {
@@ -109,6 +148,7 @@ export class OctopusApiClient {
   private tokenPromise?: Promise<string>;
   private tokenExpiresAt = 0;
   private telemetryBlockedUntil = 0;
+  private readonly cooldowns = new Map<string, number>();
   private readonly telemetryRequests: number[] = [];
   private readonly telemetryCache = new Map<string, { fetchedAt: number; promise: Promise<LiveTelemetry> }>();
   private readonly intervalCache = new Map<string, { fetchedAt: number; promise: Promise<IntervalReading> }>();
@@ -285,7 +325,7 @@ export class OctopusApiClient {
   public async fetchIntervalReading(mpan: string, meterSerial: string): Promise<IntervalReading> {
     const cacheKey = `${mpan.trim()}-${meterSerial.trim()}`;
     const cached = this.intervalCache.get(cacheKey);
-    if (cached && Date.now() - cached.fetchedAt < 5 * 60_000) {
+    if (cached && Date.now() - cached.fetchedAt < 5 * 60_000 && cached.fetchedAt >= ukDayStart(new Date()).getTime()) {
       return cached.promise;
     }
 
@@ -302,7 +342,7 @@ export class OctopusApiClient {
   public async fetchGasIntervalReading(mprn: string, meterSerial: string): Promise<GasIntervalReading> {
     const cacheKey = `${mprn.trim()}-${meterSerial.trim()}`;
     const cached = this.gasIntervalCache.get(cacheKey);
-    if (cached && Date.now() - cached.fetchedAt < 4 * 60_000) {
+    if (cached && Date.now() - cached.fetchedAt < 4 * 60_000 && cached.fetchedAt >= ukDayStart(new Date()).getTime()) {
       return cached.promise;
     }
 
@@ -329,15 +369,8 @@ export class OctopusApiClient {
       throw new Error('No consumption records returned');
     }
 
-    const periodStart = new Date(latest.interval_start ?? latest.period_start ?? Date.now());
-    const periodEnd = new Date(latest.interval_end ?? latest.period_end ?? Date.now());
-    const intervalHours = periodEnd.getTime() > periodStart.getTime()
-      ? (periodEnd.getTime() - periodStart.getTime()) / 3_600_000
-      : 0.5;
-    const watts = Math.max(0, (latest.consumption * 1000) / intervalHours);
-    const totalKWh = (todayResponse.results ?? []).reduce((total, record) => (
-      total + (typeof record.consumption === 'number' ? record.consumption : 0)
-    ), 0);
+    const { total: totalKWh, periodEnd, value } = dailyConsumption(todayResponse, latest, now);
+    const watts = value * 2000;
 
     return {
       watts: Math.round(watts * 100) / 100,
@@ -360,11 +393,7 @@ export class OctopusApiClient {
       throw new Error('No gas consumption records returned');
     }
 
-    const periodEnd = new Date(latest.interval_end ?? latest.period_end ?? '');
-    if (!Number.isFinite(periodEnd.getTime())) throw new Error('Missing gas interval timestamp');
-    const totalConsumption = (todayResponse.results ?? []).reduce((total, record) => (
-      total + (typeof record.consumption === 'number' ? record.consumption : 0)
-    ), 0);
+    const { total: totalConsumption, periodEnd } = dailyConsumption(todayResponse, latest, now);
 
     return {
       intervalConsumption: Math.max(0, Math.round(latest.consumption * 1000) / 1000),
@@ -415,6 +444,9 @@ export class OctopusApiClient {
 
   private async fetchGraphQL<T>(query: string, variables: Record<string, unknown>): Promise<GraphQLResponse<T>> {
     const telemetry = query.includes('smartMeterTelemetry(');
+    if ((this.cooldowns.get('GraphQL') ?? 0) > Date.now()) {
+      throw new Error('Octopus GraphQL cooldown active');
+    }
     if (telemetry) {
       const now = Date.now();
       while (this.telemetryRequests.length && this.telemetryRequests[0] <= now - 3_600_000) {
@@ -423,9 +455,13 @@ export class OctopusApiClient {
       if (now < this.telemetryBlockedUntil || this.telemetryRequests.length >= TELEMETRY_LIMIT) {
         throw new Error('Telemetry request budget exhausted or rate-limit cooldown active; using interval data');
       }
-      this.telemetryRequests.push(now);
     }
     const token = await this.getToken();
+    if (telemetry) {
+      // A shared authentication request can resume multiple meters at once.
+      if (this.telemetryRequests.length >= TELEMETRY_LIMIT) throw new Error('Telemetry request budget exhausted');
+      this.telemetryRequests.push(Date.now());
+    }
     const response = await this.fetchWithTimeout(GRAPHQL_URL, {
       method: 'POST',
       headers: {
@@ -436,7 +472,7 @@ export class OctopusApiClient {
     });
 
     if (telemetry && response.status === 429) {
-      this.telemetryBlockedUntil = Date.now() + 60 * 60_000;
+      this.telemetryBlockedUntil = Date.now() + (response.delay ?? 60 * 60_000);
     }
     if (!response.ok) {
       throw new Error(`Octopus GraphQL HTTP ${response.status}`);
@@ -514,6 +550,11 @@ export class OctopusApiClient {
   }
 
   private async fetchWithTimeout(url: string, init: RequestInit, timeoutMs = OCTOPUS_REQUEST_TIMEOUT_MS) {
+    // Keep REST usable when GraphQL is throttled. Never retry in a tight loop.
+    const channel = url === GRAPHQL_URL ? 'GraphQL' : 'REST';
+    if ((this.cooldowns.get(channel) ?? 0) > Date.now()) {
+      throw new Error(`Octopus ${channel} cooldown active`);
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
@@ -521,8 +562,14 @@ export class OctopusApiClient {
         ...init, signal: controller.signal, size: 2 * 1024 * 1024, redirect: 'error',
       });
       if (!response.ok) {
+        let delay: number | undefined;
+        if (response.status === 429 || response.status >= 500) {
+          const fallback = response.status === 429 && channel === 'GraphQL' ? 3_600_000 : 60_000;
+          delay = retryDelay(response.headers.get('retry-after'), fallback);
+          this.cooldowns.set(channel, Math.max(this.cooldowns.get(channel) ?? 0, Date.now() + delay));
+        }
         controller.abort();
-        return { ok: false, status: response.status, data: undefined };
+        return { ok: false, status: response.status, data: undefined, delay };
       }
       const data = await response.json();
       return { ok: true, status: response.status, data };

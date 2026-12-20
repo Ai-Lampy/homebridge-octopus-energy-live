@@ -9,6 +9,7 @@ import {
 } from './energy';
 import { GasConsumptionUnit, gasConsumptionToKWh, gasPollIntervalMs, nextGasMidnight, rollGasDay } from './gas';
 import { ukDayStart } from './octopusUrls';
+import { verifyMeasurement } from './matterMeter';
 
 export interface GasMeterConfig {
   name: string;
@@ -34,7 +35,10 @@ export class OctopusGasMeterAccessory {
   private midnightTimer?: NodeJS.Timeout;
   private liveTelemetryFailed = false;
   private refreshInProgress = false;
-  private matterUpdateFailed = false;
+  private failedOutlets?: Set<string>;
+  private dailyVerification?: string;
+  private lastSummary?: string;
+  private lastRefreshError?: string;
 
   constructor(
     private readonly platform: OctopusEnergyLivePlatform,
@@ -130,7 +134,9 @@ export class OctopusGasMeterAccessory {
       this.lastTotalConsumption = 0;
       this.updateCachedCharacteristics();
       this.platform.api.updatePlatformAccessories([this.accessory]);
-      if (this.dailyMatterUuid || this.meter.exposeDailyUsageToMatter) await this.updateMatter();
+      if (this.dailyMatterUuid || this.meter.exposeDailyUsageToMatter) {
+        if (!await this.updateMatter()) return;
+      }
       this.dailyResetPending = false;
     } catch {
       this.platform.log.warn('Daily gas reset could not be published; the next reading will retry.');
@@ -202,39 +208,21 @@ export class OctopusGasMeterAccessory {
       this.updateCachedCharacteristics();
       const isNewInterval = !previousIntervalEnd
         || reading.periodEnd.getTime() > new Date(previousIntervalEnd).getTime();
-      if (isNewInterval || this.meter.exposeDailyUsageToMatter || this.meter.exposeDailyUsageAccessory) {
-        try {
-          await this.updateMatter();
-          if (this.matterUpdateFailed) {
-            this.platform.log.info(`${this.meter.name} Matter updates recovered.`);
-          }
-          this.matterUpdateFailed = false;
-        } catch (error) {
-          const message = error instanceof Error ? error.message : String(error);
-          if (!this.matterUpdateFailed) {
-            this.platform.log.warn(`${this.meter.name} Matter update failed; HAP data will continue: ${message}`);
-          } else {
-            this.platform.log.debug(`${this.meter.name} Matter update still unavailable: ${message}`);
-          }
-          this.matterUpdateFailed = true;
-        }
+      if (isNewInterval || this.failedOutlets?.size || this.meter.exposeDailyUsageToMatter || this.meter.exposeDailyUsageAccessory) {
+        await this.updateMatter();
       }
       this.platform.api.updatePlatformAccessories([this.accessory]);
-      this.platform.log.info(
-        `${this.meter.name} updated from ${reading.valuesAreKWh ? 'Home Mini gas telemetry' : 'half-hourly REST data'}: ${
-          intervalKWh.toFixed(3)
-        } kWh latest interval, ${todayKWh.toFixed(3)} kWh today, ${
-          this.matterCumulativeKWh.toFixed(3)
-        } kWh tracked cumulatively`,
-      );
-      if (this.dailyMatterUuid && !this.matterUpdateFailed) {
-        this.platform.log.info(`Gas Used Today published to Matter: ${todayKWh.toFixed(3)} kWh.`);
-      }
+      const source = reading.valuesAreKWh ? 'Home Mini gas telemetry' : 'half-hourly REST data';
+      const summary = `${this.meter.name} updated from ${source}: ${intervalKWh.toFixed(3)} kWh latest interval, `
+        + `${todayKWh.toFixed(3)} kWh today, ${this.matterCumulativeKWh.toFixed(3)} kWh tracked cumulatively`;
+      this.platform.log[this.lastSummary === summary && !this.lastRefreshError ? 'debug' : 'info'](summary);
+      this.lastSummary = summary;
+      this.lastRefreshError = undefined;
     } catch (error) {
       this.platform.reportReading?.('gas', false, gasPollIntervalMs(this.meter.pollMinutes, this.meter.useLiveTelemetry) / 1000);
-      this.platform.log.warn(
-        `Refresh failed for ${this.meter.name}: ${error instanceof Error ? error.message : String(error)}`,
-      );
+      const message = `Refresh failed for ${this.meter.name}: ${error instanceof Error ? error.message : String(error)}`;
+      this.platform.log[this.lastRefreshError === message ? 'debug' : 'warn']?.(message);
+      this.lastRefreshError = message;
     } finally {
       await this.resetDailyUsage();
       this.refreshInProgress = false;
@@ -277,19 +265,14 @@ export class OctopusGasMeterAccessory {
     );
   }
 
-  private async updateMatter(): Promise<void> {
+  private async updateMatter(): Promise<boolean> {
     const matter = this.platform.api.matter;
     if (!matter || (!this.matterUuid && !this.dailyMatterUuid)) {
-      return;
+      return true;
     }
 
-    const energyState: Record<string, unknown> = {
-      cumulativeEnergyImported: buildMatterCumulativeEnergyMeasurement(
-        this.matterCumulativeKWh,
-        undefined,
-        false,
-      ),
-    };
+    const cumulativeEnergyImported = buildMatterCumulativeEnergyMeasurement(this.matterCumulativeKWh, undefined, false);
+    const energyState: Record<string, unknown> = { cumulativeEnergyImported };
     if (this.meter.exposeDailyUsageToMatter) {
       energyState.periodicEnergyImported = buildMatterDailyEnergyMeasurement(
         this.lastValuesAreKWh
@@ -298,45 +281,43 @@ export class OctopusGasMeterAccessory {
       );
     }
 
-    if (this.matterUuid && this.meter.useLiveTelemetry) {
-      await matter.updateAccessoryState(
-        this.matterUuid,
-        matter.clusterNames.ElectricalPowerMeasurement,
-        { activePower: null },
-      );
-    }
-
-    if (this.matterUuid) {
-      await matter.updateAccessoryState(
-        this.matterUuid,
-        matter.clusterNames.ElectricalEnergyMeasurement,
-        energyState,
-      );
-    }
-
-    if (this.dailyMatterUuid) {
-      const todayKWh = this.lastValuesAreKWh
-        ? this.lastTotalConsumption
-        : gasConsumptionToKWh(this.lastTotalConsumption, this.meter.unit);
-      await matter.updateAccessoryState(
-        this.dailyMatterUuid,
-        matter.clusterNames.ElectricalPowerMeasurement,
-        { activePower: wattsToMatterMilliwatts(todayKWh * 1000) },
-      );
-      await matter.updateAccessoryState(
-        this.dailyMatterUuid,
-        matter.clusterNames.ElectricalEnergyMeasurement,
-        {
-          cumulativeEnergyImported: buildMatterCumulativeEnergyMeasurement(
-            this.matterCumulativeKWh,
-            undefined,
-            false,
-          ),
-          periodicEnergyImported: buildMatterDailyEnergyMeasurement(
-            todayKWh,
-          ),
-        },
-      );
-    }
+    const failures = this.failedOutlets ??= new Set<string>();
+    const publish = async (id: string, name: string, write: () => Promise<void>) => {
+      try {
+        await write();
+        if (failures.delete(id)) this.platform.log.info(`${name} Matter updates recovered.`);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        this.platform.log[failures.has(id) ? 'debug' : 'warn'](
+          `${name} Matter update failed; HAP data will continue: ${reason}`,
+        );
+        failures.add(id);
+      }
+    };
+    const power = matter.clusterNames.ElectricalPowerMeasurement;
+    const energy = matter.clusterNames.ElectricalEnergyMeasurement;
+    const main = this.matterUuid;
+    const daily = this.dailyMatterUuid;
+    await Promise.all([
+      main && publish(main, this.meter.name, async () => {
+        if (this.meter.useLiveTelemetry) await matter.updateAccessoryState(main, power, { activePower: null });
+        await matter.updateAccessoryState(main, energy, energyState);
+        await verifyMeasurement(matter, main, energy, 'cumulativeEnergyImported', cumulativeEnergyImported.energy);
+      }),
+      daily && publish(daily, 'Gas Used Today', async () => {
+        const today = this.lastValuesAreKWh
+          ? this.lastTotalConsumption : gasConsumptionToKWh(this.lastTotalConsumption, this.meter.unit);
+        const activePower = wattsToMatterMilliwatts(today * 1000);
+        const periodicEnergyImported = buildMatterDailyEnergyMeasurement(today);
+        await matter.updateAccessoryState(daily, power, { activePower });
+        await matter.updateAccessoryState(daily, energy, { ...energyState, periodicEnergyImported });
+        const verified = await verifyMeasurement(matter, daily, power, 'activePower', activePower)
+          && await verifyMeasurement(matter, daily, energy, 'periodicEnergyImported', periodicEnergyImported.energy);
+        const message = `Gas Used Today: ${today.toFixed(3)} kWh; ${verified ? 'Matter verified' : 'submitted, readback unavailable'}.`;
+        this.platform.log[this.dailyVerification === message ? 'debug' : 'info']?.(message);
+        this.dailyVerification = message;
+      }),
+    ]);
+    return failures.size === 0;
   }
 }

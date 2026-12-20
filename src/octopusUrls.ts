@@ -58,6 +58,7 @@ export function buildTodayConsumptionUrl(mpan: string, serial: string, options: 
     page_size: String(options.pageSize ?? 250),
     order_by: 'period',
     period_from: start.toISOString(),
+    period_to: now.toISOString(),
   });
 
   return buildConsumptionUrl('electricity', mpan, serial, params);
@@ -79,6 +80,7 @@ export function buildTodayGasConsumptionUrl(mprn: string, serial: string, option
     page_size: String(options.pageSize ?? 250),
     order_by: 'period',
     period_from: start.toISOString(),
+    period_to: now.toISOString(),
   });
 
   return buildConsumptionUrl('gas', mprn, serial, params);

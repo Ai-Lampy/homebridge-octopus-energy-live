@@ -138,6 +138,12 @@ Connection and tariff checks each have a 60-second cooldown within the settings 
 
 ## Troubleshooting
 
+The settings page includes a **Gas troubleshooting** checklist below the diagnostic buttons. It does not change settings automatically.
+
+**Matter verified** means the daily gas power and energy values matched Homebridge's local Matter state, not that Apple Home displayed them. Older bridges may report **readback unavailable**. The plugin checks each gas outlet independently and retries failed updates on the next poll. Enable debug logging to see unchanged gas readings.
+
+The plugin checks Octopus half-hourly data from UK midnight through the latest published interval. Missing, duplicate or inconsistent intervals can delay the total until Octopus supplies a consistent set. After rate limiting or server errors the affected API pauses until its cooldown expires; polling resumes on the next scheduled check.
+
 | Symptom | What to check |
 | --- | --- |
 | Electricity Meter shows On but no watts | Check **Refresh reading status**. If it shows delayed REST data, verify Home Mini access and remove any incorrect device ID override. |

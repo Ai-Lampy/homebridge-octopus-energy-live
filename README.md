@@ -29,7 +29,7 @@ See how much electricity your home is using in Apple Home. Octopus Energy Live r
 - Your Octopus account number for automatic Home Mini discovery and tariff lookups.
 - **For Apple Home energy readings:** Homebridge 2.2.1 or later in the 2.x series, Matter enabled, iOS 27 and a Matter-capable Apple home hub.
 - **For classic HomeKit only:** Homebridge 1.8 or later in the 1.x series also supports the outlet and Eve characteristics, but not Matter energy readings.
-- Node.js 22.12+ (22.x), 24.x or 26.x.
+- The plugin supports Node.js 22.12+ (22.x), 24.x or 26.x. Choose a version supported by both your bridge and the plugin. **Homebridge 2.6.0 requires Node.js 22.20+ (22.x), 24.x or 26.x.** For older HomeKit-only installations, use a compatible 1.x release such as Homebridge 1.11.4 on Node.js 24.
 
 ## Installation
 

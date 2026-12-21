@@ -6,6 +6,20 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.5] - 2026-12-21
+
+### Fixed
+
+- Verify meter readings against Homebridge's Matter state where supported. This checks the bridge, not what Apple Home displays.
+- Update the two gas outlets independently and show recovery instructions in settings for a Gas Used Today tile that only shows On.
+- Check half-hour readings for gaps and duplicates, preserve live electricity watts when a daily total is unavailable, and reduce repeated log messages.
+- Honour Octopus retry delays and keep REST available when GraphQL requests are rate limited.
+
+### Changed
+
+- Update the development and test environment to Homebridge 2.6.0 and add automated checks for older Homebridge APIs and Homebridge UI 5.31.0.
+- No runtime changes from beta.1. Existing settings and accessory IDs are unchanged. Homebridge 2.6.0 requires Node.js 22.20+ on the 22.x line, or Node.js 24 or 26.
+
 ## [0.6.5-beta.1] - 2026-12-20
 
 ### Changed

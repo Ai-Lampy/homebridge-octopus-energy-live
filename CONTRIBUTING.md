@@ -10,7 +10,7 @@ Thank you for helping improve Octopus Energy Live.
 
 ## Development
 
-Use Node.js 22, 24, or 26, then run:
+Use Node.js 22.20+ (22.x), 24 or 26 for development with Homebridge 2.6.0, then run:
 
 ```bash
 npm ci

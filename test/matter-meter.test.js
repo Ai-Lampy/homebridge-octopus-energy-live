@@ -84,7 +84,7 @@ test('retiring dynamic names removes only the obsolete outlet and respects the d
   }
 });
 
-test('real Homebridge 2.5.1 offline Matter endpoint rejects switching and clears restored power', { timeout: 20000 }, async () => {
+test('real Homebridge 2.6.0 offline Matter endpoint rejects switching and clears restored power', { timeout: 20000 }, async () => {
   // Test-only access to Homebridge internals; production uses only api.matter.
   const hb = path.dirname(require.resolve('homebridge'));
   const load = file => import(pathToFileURL(path.join(hb, file)).href);

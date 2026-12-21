@@ -40,3 +40,34 @@ jobs:
 
       - name: Verify npm package contents
         run: npm pack --dry-run --ignore-scripts
+
+  compatibility:
+    name: Packed plugin / Homebridge ${{ matrix.bridge }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        # 1.8.0 is a legacy API check only; its own engines predate Node 22.
+        bridge: ['1.8.0', '1.11.4', '2.2.1', '2.6.0']
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Install tarball and isolated bridge
+        env:
+          BRIDGE_VERSION: ${{ matrix.bridge }}
+        run: |
+          archive=$(npm pack --silent --ignore-scripts)
+          extras=()
+          if [[ "$BRIDGE_VERSION" == "2.6.0" ]]; then
+            extras+=(homebridge-config-ui-x@5.31.0)
+          fi
+          npm install --prefix "$RUNNER_TEMP/octopus" --ignore-scripts --no-audit --no-fund \
+            "$PWD/$archive" "homebridge@$BRIDGE_VERSION" "${extras[@]}"
+      - name: Check platform and settings service
+        run: node scripts/check-compatibility.mjs "$RUNNER_TEMP/octopus" "${{ matrix.bridge }}"

@@ -101,7 +101,11 @@ The plugin uses Octopus's cloud API, not a direct connection to the Home Mini. I
 | Gas consumption API | Checks every 5 minutes for newly published half-hourly intervals. The refresh interval can be set to 5–30 minutes. |
 | Experimental Home Mini Gas Telemetry | Refreshes the UK daily total every 30 minutes and falls back to the consumption API if needed. This is not instantaneous gas flow. |
 
-The plugin limits telemetry requests to 110 per rolling hour per instance and pauses them for an hour if Octopus rate-limits requests. Other integrations using the same account can also consume the provider's allowance.
+The plugin limits telemetry requests to 110 per rolling hour per instance. It honours HTTP Retry-After when throttled, with a one-hour default for telemetry. Other integrations using the same account can also consume the provider's allowance.
+
+**0.6.6 beta:** During a brief interruption Apple Home can show the last electricity reading for up to five minutes from the sample time. Repeated samples do not extend this. The plugin then clears Matter power until fresh data arrives. Reading status still reports the actual data source. A single missed live poll is logged at debug level; the second consecutive miss triggers a warning. Diagnostics distinguish API failures, rate limits and missing samples.
+
+During the first 90 minutes after UK midnight, waiting for two gas samples is informational. The plugin still tries REST. Insufficient samples after that window trigger a warning.
 
 Gas Used Today resets at UK midnight, even if Octopus is unavailable. Zero after the reset is a starting value, not a confirmed reading. If Home Mini gas readings are invalid or more than 75 minutes old, the plugin tries delayed REST data. An older interval will not replace a positive Home Mini total for the same day. Check reading status for the source and timestamp.
 

@@ -6,6 +6,15 @@ The project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.6.6-beta.1] - 2026-12-25
+
+### Changed
+
+- Keep the last valid electricity power through brief telemetry gaps. Clear Matter power five minutes after the sample timestamp, even when REST fails or a poll is delayed.
+- Log isolated electricity misses at debug level. Warn on the second consecutive miss and report recovery once.
+- Treat insufficient gas samples during the first 90 minutes after UK midnight as informational. REST fallback continues.
+- Distinguish missing samples, stale data, rate limiting, local request limits and API failures without logging raw telemetry errors.
+
 ## [0.6.5] - 2026-12-21
 
 ### Fixed

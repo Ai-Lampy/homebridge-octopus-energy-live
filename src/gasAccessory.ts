@@ -7,7 +7,8 @@ import {
   buildMatterDailyEnergyMeasurement,
   wattsToMatterMilliwatts,
 } from './energy';
-import { GasConsumptionUnit, gasConsumptionToKWh, gasPollIntervalMs, nextGasMidnight, rollGasDay } from './gas';
+import { GasConsumptionUnit, gasConsumptionToKWh, gasPollIntervalMs, InsufficientGasSamples, nextGasMidnight, rollGasDay } from './gas';
+import { telemetryDiagnostic } from './telemetry';
 import { ukDayStart } from './octopusUrls';
 import { verifyMeasurement } from './matterMeter';
 
@@ -34,6 +35,7 @@ export class OctopusGasMeterAccessory {
   private timer?: NodeJS.Timeout;
   private midnightTimer?: NodeJS.Timeout;
   private liveTelemetryFailed = false;
+  private waitingForGasSamples = false;
   private refreshInProgress = false;
   private failedOutlets?: Set<string>;
   private dailyVerification?: string;
@@ -235,18 +237,27 @@ export class OctopusGasMeterAccessory {
     }
     try {
       const reading = await this.client.fetchGasLiveReading(this.meter.homeMiniDeviceId);
+      this.waitingForGasSamples = false;
       if (this.liveTelemetryFailed) {
         this.platform.log.info(`${this.meter.name} Home Mini gas telemetry recovered.`);
       }
       this.liveTelemetryFailed = false;
       return reading;
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      if (!this.liveTelemetryFailed) {
+      const now = new Date();
+      const waiting = error instanceof InsufficientGasSamples &&
+        now.getTime() - ukDayStart(now).getTime() < 90 * 60_000;
+      const message = telemetryDiagnostic(error);
+      if (waiting) {
+        this.platform.log[this.waitingForGasSamples ? 'debug' : 'info'](
+          `${this.meter.name} waiting for two Home Mini samples since UK midnight; using REST fallback.`,
+        );
+      } else if (!this.liveTelemetryFailed || this.waitingForGasSamples) {
         this.platform.log.warn(`${this.meter.name} Home Mini gas telemetry failed; using REST fallback: ${message}`);
       } else {
         this.platform.log.debug(`${this.meter.name} Home Mini gas telemetry still unavailable: ${message}`);
       }
+      this.waitingForGasSamples = waiting;
       this.liveTelemetryFailed = true;
       return this.client.fetchGasIntervalReading(this.meter.mprn, this.meter.meterSerial);
     }

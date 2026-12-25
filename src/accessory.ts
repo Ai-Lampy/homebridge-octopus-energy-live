@@ -2,7 +2,7 @@ import { Characteristic, CharacteristicValue, PlatformAccessory, Service, WithUU
 import { OctopusEnergyLivePlatform } from './platform';
 import { OctopusApiClient } from './octopusApi';
 import { buildMatterCumulativeEnergyMeasurement, livePowerForSide, wattsToMatterMilliwatts } from './energy';
-import { lifetimeEnergy } from './telemetry';
+import { lifetimeEnergy, LIVE_POWER_MAX_AGE, telemetryDiagnostic } from './telemetry';
 import { verifyMeasurement } from './matterMeter';
 
 export type MeterSide = 'import' | 'export';
@@ -30,7 +30,10 @@ export class OctopusMeterAccessory {
   private timer?: NodeJS.Timeout;
   private refreshInProgress = false;
   private matterUpdateFailed = false;
-  private liveFailed = false;
+  private liveFailures = 0;
+  private livePower?: { watts: number; expires: number };
+  private expiryTimer?: NodeJS.Timeout;
+  private stopped = false;
   private dailyTotalFailed = false;
   private refreshFailed = false;
 
@@ -78,11 +81,15 @@ export class OctopusMeterAccessory {
       return;
     }
 
+    this.stopped = false;
     void this.refreshNow();
     this.timer = setInterval(() => void this.refreshNow(), this.pollSeconds * 1000);
   }
 
   public stopPolling(): void {
+    this.stopped = true;
+    clearTimeout(this.expiryTimer);
+    this.livePower = undefined;
     if (this.timer) {
       clearInterval(this.timer);
       this.timer = undefined;
@@ -109,7 +116,9 @@ export class OctopusMeterAccessory {
     this.refreshInProgress = true;
     try {
       const reading = await this.fetchReading();
-      if (this.refreshFailed) this.platform.log.info(`${this.meter.name} readings recovered.`);
+      if (this.stopped) return;
+      if (reading.source === 'live') this.rememberPower(reading);
+      if (this.refreshFailed && !this.homeMiniDeviceId) this.platform.log.info(`${this.meter.name} readings recovered.`);
       this.refreshFailed = false;
       this.lastWatts = reading.watts;
       this.lastTotalKWh = reading.totalKWh;
@@ -140,20 +149,10 @@ export class OctopusMeterAccessory {
         `${this.meter.name} updated from ${source}: ${reading.watts.toFixed(2)} W, ${reading.totalKWh.toFixed(3)} kWh`,
       );
     } catch (error) {
-      if (this.platform.api.matter && this.matterUuid) {
-        // Keep data acquisition status separate from Matter publication status.
-        try {
-          await this.platform.api.matter.updateAccessoryState(
-            this.matterUuid,
-            this.platform.api.matter.clusterNames.ElectricalPowerMeasurement,
-            { activePower: null },
-          );
-        } catch {
-          this.platform.log.debug('Could not mark unavailable Matter power.');
-        }
-      }
+      if (this.stopped) return;
+      if (this.recentWatts() === undefined) await this.clearMatterPower();
       this.platform.reportReading?.(this.meter.side, false, this.pollSeconds);
-      this.platform.log[this.refreshFailed ? 'debug' : 'warn'](
+      this.platform.log[this.refreshFailed || this.liveFailures ? 'debug' : 'warn'](
         `Refresh failed for ${this.meter.name}: ${error instanceof Error ? error.message : String(error)}`,
       );
       this.refreshFailed = true;
@@ -166,8 +165,8 @@ export class OctopusMeterAccessory {
     if (this.homeMiniDeviceId) {
       try {
         const telemetry = await this.client.fetchLiveTelemetry(this.homeMiniDeviceId);
-        if (this.liveFailed) this.platform.log.info(`Live telemetry recovered for ${this.meter.name}.`);
-        this.liveFailed = false;
+        if (this.liveFailures >= 2) this.platform.log.info(`Live telemetry recovered for ${this.meter.name}.`);
+        this.liveFailures = 0;
         const watts = livePowerForSide(this.meter.side, telemetry.demandWatts);
         const totalWh = this.meter.side === 'import' ? telemetry.importedWh : telemetry.exportedWh;
 
@@ -204,10 +203,10 @@ export class OctopusMeterAccessory {
           source: 'live',
         };
       } catch (error) {
-        this.platform.log[this.liveFailed ? 'debug' : 'warn'](
-          `Live telemetry failed for ${this.meter.name}; using interval data: ${error instanceof Error ? error.message : String(error)}`,
+        this.liveFailures++;
+        this.platform.log[this.liveFailures === 2 ? 'warn' : 'debug'](
+          `Live telemetry failed for ${this.meter.name} (${this.liveFailures} consecutive): ${telemetryDiagnostic(error)}; trying interval data.`,
         );
-        this.liveFailed = true;
       }
     }
 
@@ -221,8 +220,39 @@ export class OctopusMeterAccessory {
     };
   }
 
+  private recentWatts(): number | undefined {
+    return this.livePower && Date.now() < this.livePower.expires ? this.livePower.watts : undefined;
+  }
+
+  private rememberPower(reading: MeterReading): void {
+    // Never extend the sample's lifetime on a repeated reading or a REST poll.
+    clearTimeout(this.expiryTimer);
+    const now = Date.now();
+    const expires = Math.min(now, reading.readAt?.getTime() ?? 0) + LIVE_POWER_MAX_AGE;
+    this.livePower = undefined;
+    if (!(expires > now)) return;
+    this.livePower = { watts: reading.watts, expires };
+    this.expiryTimer = setTimeout(() => {
+      this.livePower = undefined;
+      this.updateCachedCharacteristics();
+      void this.clearMatterPower();
+    }, expires - now);
+    this.expiryTimer.unref?.();
+  }
+
+  private async clearMatterPower(): Promise<void> {
+    const matter = this.platform.api.matter;
+    if (!matter || !this.matterUuid) return;
+    try {
+      await matter.updateAccessoryState(this.matterUuid, matter.clusterNames.ElectricalPowerMeasurement, { activePower: null });
+    } catch {
+      this.platform.log.warn(`Could not clear expired Matter power for ${this.meter.name}.`);
+    }
+  }
+
   private updateCachedCharacteristics(): void {
-    this.evePower?.updateValue(Math.max(0, this.lastWatts) as CharacteristicValue);
+    const watts = this.recentWatts() ?? (this.accessory.context.readingSource === 'live' ? undefined : this.lastWatts);
+    this.evePower?.updateValue(watts === undefined ? new Error('Live power unavailable') : Math.max(0, watts));
     this.eveTotal?.updateValue(Math.max(0, this.lastTotalKWh) as CharacteristicValue);
   }
 
@@ -232,7 +262,8 @@ export class OctopusMeterAccessory {
       return;
     }
 
-    const activePower = reading.source === 'live' ? wattsToMatterMilliwatts(reading.watts) : null;
+    const watts = this.recentWatts();
+    const activePower = watts === undefined ? null : wattsToMatterMilliwatts(watts);
     const power = matter.clusterNames.ElectricalPowerMeasurement;
     await matter.updateAccessoryState(this.matterUuid, power, { activePower });
 

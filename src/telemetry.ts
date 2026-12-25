@@ -1,6 +1,20 @@
 export const OCTOPUS_API_BASE = 'https://api.oegb-kraken.energy/v1';
 
 export const TELEMETRY_LIMIT = 110;
+export const LIVE_POWER_MAX_AGE = 5 * 60_000;
+
+// Keep provider payloads, identifiers and credentials out of the log.
+export function telemetryDiagnostic(error: unknown): string {
+  const message = error instanceof Error ? error.message : '';
+  if (/budget exhausted/i.test(message)) return 'local telemetry request budget exhausted';
+  if (/HTTP 429|rate.?limit|too many requests/i.test(message)) return 'Octopus rate limit';
+  if (/cooldown/i.test(message)) return 'Octopus API cooldown';
+  if (/not enough Home Mini|No live smart meter/i.test(message)) return 'missing telemetry samples';
+  if (/older than|timestamp/i.test(message)) return 'stale or invalid telemetry timestamp';
+  if (/timed out/i.test(message)) return 'Octopus API timeout';
+  const status = message.match(/HTTP \d{3}\b/)?.[0];
+  return status ? `Octopus API error (${status})` : 'Octopus API or response error';
+}
 
 export function electricityPollSeconds(requested: number | undefined, live: boolean, gasLive: boolean): number {
   // Reserve retry headroom in the rolling hour, including the initial poll.
@@ -18,7 +32,7 @@ export function normaliseDeviceId(value: string): string {
 
 export function isFreshTelemetry(readAt: string | undefined, now = Date.now()): boolean {
   const time = readAt ? Date.parse(readAt) : Number.NaN;
-  return Number.isFinite(time) && time <= now + 60_000 && now - time <= 5 * 60_000;
+  return Number.isFinite(time) && time <= now + 60_000 && now - time < LIVE_POWER_MAX_AGE;
 }
 
 // Daily aggregates must never replace a lifetime register. Keep the previous

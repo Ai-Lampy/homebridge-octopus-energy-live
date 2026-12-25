@@ -10,6 +10,115 @@ const { ukDayStart } = require('../dist/octopusUrls');
 const { dailyConsumption } = require('../dist/octopusApi');
 const { verifyMeasurement } = require('../dist/matterMeter');
 const { OctopusMeterAccessory } = require('../dist/accessory');
+const { telemetryDiagnostic } = require('../dist/telemetry');
+const { InsufficientGasSamples } = require('../dist/gas');
+
+function electricity(t) {
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'], now: Date.parse('2026-12-25T12:00Z') });
+  const power = [], eve = [], warnings = [], info = [];
+  const sample = { demandWatts: 214, importedWh: 10000, readAt: new Date().toISOString() };
+  const client = {
+    fetchLiveTelemetry: async () => sample,
+    fetchIntervalReading: async () => ({ watts: 999, totalKWh: 5, periodEnd: new Date() }),
+  };
+  const matter = {
+    clusterNames: { ElectricalPowerMeasurement: 'power', ElectricalEnergyMeasurement: 'energy' },
+    updateAccessoryState: async (_, cluster, value) => { if (cluster === 'power') power.push(value.activePower); },
+  };
+  const meter = Object.assign(Object.create(OctopusMeterAccessory.prototype), {
+    client, meter: { side: 'import', name: 'Electricity' }, accessory: { context: {} },
+    homeMiniDeviceId: 'test', matterUuid: 'meter', pollSeconds: 60, liveFailures: 0,
+    evePower: { updateValue: w => eve.push(w) },
+    platform: { api: { matter, updatePlatformAccessories() {} }, log: { debug() {}, warn: m => warnings.push(m), info: m => info.push(m) } },
+  });
+  return { meter, client, power, sample, warnings, info, eve };
+}
+
+test('interval fallback holds only recent power; duplicates do not renew the expiry', async t => {
+  const { meter, client, power, warnings, info, eve } = electricity(t);
+  await meter.refreshNow();
+  t.mock.timers.tick(60000);
+  await meter.refreshNow();
+  client.fetchLiveTelemetry = async () => { throw new Error('No live smart meter telemetry returned'); };
+  await meter.refreshNow();
+  assert.equal(meter.accessory.context.readingSource, 'interval');
+  assert.equal(warnings.length, 0);
+  await meter.refreshNow();
+  await meter.refreshNow();
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /missing telemetry/);
+  t.mock.timers.tick(239999);
+  assert.equal(power.at(-1), 214000);
+  assert.equal(eve.at(-1), 214);
+  t.mock.timers.tick(1);
+  assert.equal(power.at(-1), null);
+  assert.equal(eve.at(-1), 999);
+  client.fetchLiveTelemetry = async () => ({ demandWatts: 0, importedWh: 12000, readAt: new Date().toISOString() });
+  await meter.refreshNow();
+  await meter.refreshNow();
+  assert.equal(power.at(-1), 0);
+  assert.equal(info.filter(m => m.includes('telemetry recovered')).length, 1);
+});
+
+test('live expiry survives REST failure, recovery supersedes old timer and shutdown cancels it', async t => {
+  const { meter, client, power, sample, warnings, info, eve } = electricity(t);
+  await meter.refreshNow();
+  t.mock.timers.tick(240000);
+  const live = client.fetchLiveTelemetry;
+  client.fetchLiveTelemetry = async () => { throw new Error('Octopus GraphQL HTTP 429'); };
+  client.fetchIntervalReading = async () => { throw new Error('REST down'); };
+  await meter.refreshNow();
+  assert.deepEqual(power, [214000]);
+  assert.equal(warnings.length, 0);
+  client.fetchLiveTelemetry = live;
+  sample.readAt = new Date().toISOString();
+  sample.demandWatts = 308;
+  await meter.refreshNow();
+  t.mock.timers.tick(60000);
+  assert.equal(power.at(-1), 308000);
+  assert.deepEqual(info, []);
+  t.mock.timers.tick(240000);
+  assert.equal(power.at(-1), null);
+  assert(eve.at(-1) instanceof Error);
+  sample.readAt = new Date().toISOString();
+  await meter.refreshNow();
+  meter.stopPolling();
+  t.mock.timers.tick(300000);
+  assert.equal(power.at(-1), 308000);
+});
+
+test('only insufficient samples get a UK midnight grace window, including BST', async t => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-07-01T23:01Z') });
+  const messages = [];
+  let error = new InsufficientGasSamples('Not enough Home Mini gas telemetry');
+  const meter = Object.assign(Object.create(OctopusGasMeterAccessory.prototype), {
+    platform: { log: { info: () => messages.push('info'), warn: () => messages.push('warn'), debug() {} } },
+    meter: { useLiveTelemetry: true, homeMiniDeviceId: 'test' },
+    client: { fetchGasLiveReading: async () => { throw error; }, fetchGasIntervalReading: async () => 'rest' },
+  });
+  assert.equal(await meter.fetchReading(), 'rest');
+  await meter.fetchReading();
+  assert.deepEqual(messages, ['info']);
+  t.mock.timers.tick(89 * 60000);
+  await meter.fetchReading();
+  await meter.fetchReading();
+  assert.deepEqual(messages, ['info', 'warn']);
+  t.mock.timers.tick(23 * 3600000);
+  await meter.fetchReading();
+  error = new Error('HTTP 429');
+  await meter.fetchReading();
+  assert.deepEqual(messages, ['info', 'warn', 'info', 'warn']);
+});
+
+test('diagnostics distinguish provider throttling, budget, missing data and API errors without identifiers', () => {
+  for (const [message, category] of [['HTTP 429', /rate limit/], ['Too many requests', /rate limit/],
+    ['Telemetry request budget exhausted', /local/], ['HTTP 503', /API error.*503/],
+    ['No live smart meter telemetry returned', /missing/], ['Unable to query smart meter telemetry data', /API/]]) {
+    const diagnostic = telemetryDiagnostic(new Error(message + ' private-id'));
+    assert.match(diagnostic, category);
+    assert(!diagnostic.includes('private-id'));
+  }
+});
 
 test('live watts survive incomplete REST totals without repeated warnings', async () => {
   const warnings = [];
@@ -167,7 +276,7 @@ test('stale Home Mini gas falls back to REST without changing configuration', as
   ] } });
   client.fetchGasIntervalReading = async () => ({ totalConsumption: 0.25 });
   const meter = Object.assign(Object.create(OctopusGasMeterAccessory.prototype), {
-    platform: { log: { warn() {} } }, client,
+    platform: { log: { info() {}, warn() {} } }, client,
     meter: { useLiveTelemetry: true, homeMiniDeviceId: 'AA-BB-CC-DD-EE-FF-00-11' },
   });
   assert.equal((await meter.fetchReading()).totalConsumption, 0.25);

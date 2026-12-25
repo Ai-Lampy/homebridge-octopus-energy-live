@@ -445,16 +445,16 @@ export class OctopusApiClient {
   private async fetchGraphQL<T>(query: string, variables: Record<string, unknown>): Promise<GraphQLResponse<T>> {
     const telemetry = query.includes('smartMeterTelemetry(');
     if ((this.cooldowns.get('GraphQL') ?? 0) > Date.now()) {
-      throw new Error('Octopus GraphQL cooldown active');
+      throw new Error(Date.now() < this.telemetryBlockedUntil
+        ? 'Octopus GraphQL rate-limit cooldown active' : 'Octopus GraphQL cooldown active');
     }
     if (telemetry) {
       const now = Date.now();
       while (this.telemetryRequests.length && this.telemetryRequests[0] <= now - 3_600_000) {
         this.telemetryRequests.shift();
       }
-      if (now < this.telemetryBlockedUntil || this.telemetryRequests.length >= TELEMETRY_LIMIT) {
-        throw new Error('Telemetry request budget exhausted or rate-limit cooldown active; using interval data');
-      }
+      if (now < this.telemetryBlockedUntil) throw new Error('Telemetry rate-limit cooldown active');
+      if (this.telemetryRequests.length >= TELEMETRY_LIMIT) throw new Error('Telemetry request budget exhausted');
     }
     const token = await this.getToken();
     if (telemetry) {

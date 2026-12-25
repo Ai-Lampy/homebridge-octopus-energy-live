@@ -2,6 +2,8 @@ import { ukDayStart } from './octopusUrls';
 
 export type GasConsumptionUnit = 'kWh' | 'm³';
 
+export class InsufficientGasSamples extends Error {}
+
 export interface GasTelemetrySample {
   readAt?: string;
   consumption?: string | number;
@@ -91,7 +93,7 @@ export function parseGasTelemetry(samples: GasTelemetrySample[], now = new Date(
     .sort((left, right) => left.readAt!.getTime() - right.readAt!.getTime());
 
   if (readings.length < 2) {
-    throw new Error('Not enough Home Mini gas telemetry returned to calculate today\'s usage');
+    throw new InsufficientGasSamples('Not enough Home Mini gas telemetry returned to calculate today\'s usage');
   }
 
   const first = readings[0];
